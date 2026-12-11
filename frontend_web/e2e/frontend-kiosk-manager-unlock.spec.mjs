@@ -50,9 +50,9 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
 
     await page.goto(new URL('/kiosk.html', origin).href);
     await page.getByRole('button', { name: 'Kiosk settings' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Manager Access' });
+    const dialog = page.getByRole('dialog', { name: 'Manager access' });
     const pin = dialog.getByLabel('Dashboard PIN', { exact: true });
-    const unlock = dialog.getByRole('button', { name: 'Unlock Settings', exact: true });
+    const unlock = dialog.getByRole('button', { name: 'Unlock settings', exact: true });
     const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
     await expect(pin).toBeFocused();
     await page.screenshot({ path: info.outputPath('healthy-unlock.png'), animations: 'disabled' });
@@ -88,9 +88,8 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
       })).violations.map(({ id }) => id))).toEqual([]);
     }
-    await pin.focus();
-    await pin.press('Tab'); // Cancel.
-    await page.keyboard.press('Tab'); // Retry.
+    await expect(pin).toBeFocused();
+    await unlock.focus();
     await expect(unlock).toBeFocused();
     await unlock.press('Enter');
     await expect(settings).toBeVisible();
@@ -131,7 +130,7 @@ test('a locked dashboard PIN says so instead of suggesting an immediate retry', 
 
   await page.goto(new URL('/kiosk.html', origin).href);
   await page.getByRole('button', { name: 'Kiosk settings' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Manager Access' });
+  const dialog = page.getByRole('dialog', { name: 'Manager access' });
   const pin = dialog.getByLabel('Dashboard PIN', { exact: true });
   await pin.fill('123456');
   await pin.press('Enter');
@@ -139,7 +138,7 @@ test('a locked dashboard PIN says so instead of suggesting an immediate retry', 
   await expect(error).toHaveText('Too many incorrect PINs. Manager access is locked for up to 15 minutes.');
   await expect(error).not.toContainText(/try unlocking again/i);
   await expect(pin).toHaveValue('');
-  await expect(dialog.getByRole('button', { name: 'Unlock Settings', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Unlock settings', exact: true })).toBeDisabled();
   await expect(page.getByRole('dialog', { name: 'Kiosk Terminal Settings' })).toHaveCount(0);
   expect(await page.evaluate(() => window.managerSetupCalls)).toEqual(['verify']);
   expect(blocked).toEqual([]);

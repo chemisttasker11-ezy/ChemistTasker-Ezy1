@@ -11,6 +11,7 @@ import {
   type WorkforceLeaveBalanceAccount,
   type WorkforceLeaveBalanceEstimate,
 } from '@chemisttasker/shared-core';
+import { leaveCodeSentenceCase, leaveTypeName } from './leaveLabels';
 
 const recordedTime = (value: string | null) => value
   ? new Date(value).toLocaleString('en-AU', {
@@ -41,7 +42,7 @@ function BalanceAccount({ account, manager }: { account: WorkforceLeaveBalanceAc
     <Stack spacing={0.5}>
       <Typography fontWeight={700}>
         {manager ? `${account.worker_name || `Worker #${account.worker_id ?? account.membership_id}`} · ` : ''}
-        {account.pharmacy_name || `Pharmacy #${account.pharmacy_id}`} · {account.account_code}
+        {account.pharmacy_name || `Pharmacy #${account.pharmacy_id}`} · {leaveTypeName(account.account_code)}
       </Typography>
       {leaveBalanceAccountLines(account).map(line => <Typography key={line} variant="body2">{line}</Typography>)}
       <Typography variant="caption" color="text.secondary">As of: {recordedTime(account.as_of)}</Typography>
@@ -51,9 +52,9 @@ function BalanceAccount({ account, manager }: { account: WorkforceLeaveBalanceAc
         </Button>
         {historyOpen && <Stack spacing={1}>
           {(history.history ?? []).map(entry => <Box key={entry.id}>
-            <Typography variant="body2">#{entry.id} · {entry.kind.replaceAll('_', ' ')} · {leaveBalanceQuantity(entry.quantity, account.unit)}</Typography>
+            <Typography variant="body2">{leaveCodeSentenceCase(entry.kind)} · {leaveBalanceQuantity(entry.quantity, account.unit)}</Typography>
             <Typography variant="caption" display="block">Effective: {recordedTime(entry.effective_at)} · Recorded: {recordedTime(entry.recorded_at)}</Typography>
-            <Typography variant="caption" color="text.secondary">Source: {entry.source_type} · {entry.source_key}{entry.leave_id != null ? ` · Leave #${entry.leave_id}` : ''}{entry.reverses_id != null ? ` · Reverses entry #${entry.reverses_id}` : ''}</Typography>
+            <Typography variant="caption" color="text.secondary">Source: {leaveCodeSentenceCase(entry.source_type)} · {entry.source_key}{entry.leave_id != null ? ` · Leave request ${entry.leave_id}` : ''}{entry.reverses_id != null ? ' · Reverses an earlier entry' : ''}</Typography>
           </Box>)}
           {loading && <Typography role="status">Loading recorded history…</Typography>}
           {error && <Alert severity="error">{error}<Button disabled={loading} onClick={() => void loadHistory()}>Retry history</Button></Alert>}

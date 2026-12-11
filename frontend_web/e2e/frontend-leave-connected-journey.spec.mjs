@@ -229,7 +229,7 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
     await request.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
     await request.getByRole('button', { name: 'Submit', exact: true }).press('Enter');
     await expect(request).toHaveCount(0);
-    await expect(worker.getByText('PENDING', { exact: true })).toBeVisible();
+    await expect(worker.getByText('Pending', { exact: true })).toBeVisible();
     await expect(worker.getByRole('button', { name: 'Cancel request', exact: true })).toBeVisible();
 
     await manager.goto(managerPath);
@@ -340,9 +340,10 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
       await expect(openOutside).toHaveCount(0);
     }
 
-    await expect(worker.getByText('PENDING', { exact: true })).toBeVisible();
+    await expect(worker.getByText('Pending', { exact: true })).toBeVisible();
     await worker.getByRole('button', { name: 'Refresh leave balances', exact: true }).press('Enter');
-    await expect(worker.getByText(`APPROVED · ${managerNote}`, { exact: true })).toBeVisible();
+    await expect(worker.getByText('Approved', { exact: true })).toBeVisible();
+    await expect(worker.getByText(managerNote, { exact: true })).toBeVisible();
     await expect(worker.getByText('Available: 6 hours', { exact: true })).toHaveCount(2);
     await expect(worker.getByText('Reserved: 2 hours.', { exact: true })).toBeVisible();
     await expect(worker.getByText('Leave pay classification: Paid.', { exact: true })).toBeVisible();

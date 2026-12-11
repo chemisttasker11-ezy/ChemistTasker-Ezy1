@@ -7,6 +7,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel = 'Cancel',
   busyLabel,
   busy,
   confirmDisabled = false,
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   busyLabel: string;
   busy: boolean;
   confirmDisabled?: boolean;
@@ -43,7 +45,7 @@ export function ConfirmDialog({
         {acknowledgement}
       </Box>}
       <DialogActions sx={{ px: reviewLayout ? { xs: 2, sm: 3 } : 3, pb: reviewLayout ? 2 : 2.5 }}>
-        <Button onClick={onClose} disabled={busy} sx={{ minHeight: reviewLayout ? 44 : 40 }}>Cancel</Button>
+        <Button onClick={onClose} disabled={busy} sx={{ minHeight: reviewLayout ? 44 : 40 }}>{cancelLabel}</Button>
         <Button
           variant="contained"
           color={destructive ? "error" : "primary"}

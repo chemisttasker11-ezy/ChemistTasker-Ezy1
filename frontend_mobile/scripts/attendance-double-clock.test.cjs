@@ -144,10 +144,10 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
     calls, prompt, flush, get visibleText() { return text(tree); }, get error() { return nodes(tree, 'ParityPage')[0]?.error; },
     get reloads() { return reloads; },
     async token(value = 'signed-qr-token') {
-      const field = nodes(tree, 'Field').find((props) => props.label === 'Kiosk QR token');
+      const field = nodes(tree, 'Field').find((props) => props.label === 'Kiosk code');
       assert.ok(field, 'Missing manual QR input'); field.onChangeText(value); await flush();
     },
-    async submit() { await press(active ? /^Clock out with token$/ : /^Clock in with token$/); },
+    async submit() { await press(active ? /^Clock out with code$/ : /^Clock in with code$/); },
     async note(value) {
       const field = nodes(tree, 'Field').find(props => props.label === 'Clock-out note (optional)');
       assert.ok(field); field.onChangeText(value); await flush();

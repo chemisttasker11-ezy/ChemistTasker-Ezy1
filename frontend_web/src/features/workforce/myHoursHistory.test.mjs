@@ -28,6 +28,7 @@ function mount(query = 'timesheet=31') {
     '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Chip', 'CircularProgress', 'Container', 'Paper', 'Stack', 'Typography'].map(name => [name, name])),
     'react-router-dom': { useSearchParams: () => [new URLSearchParams(env.query)] },
     '@chemisttasker/shared-core': { createAsyncScope, getApiConfig: () => ({ getSessionGeneration: () => env.session }) },
+    '../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) },
     '../../contexts/AuthContext': { useAuth: () => ({ user: env.user }) },
     './TimesheetDetailDrawer': { __esModule: true, default: 'TimesheetDetailDrawer' },
     './timesheetDisplay': { formatHours: value => `${value} min` },

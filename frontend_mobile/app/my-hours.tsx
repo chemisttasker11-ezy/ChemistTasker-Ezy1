@@ -243,11 +243,10 @@ export default function MyHoursScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['left', 'right', 'bottom']}>
-      <RootPageHeader title="My Hours" disabled={submitting != null} />
+      <RootPageHeader title="My hours" disabled={submitting != null} />
       <ScrollView contentContainerStyle={styles.content} refreshControl={accountKey && !loading && !scopedIssue
         ? <RefreshControl refreshing={refreshing} onRefresh={() => { if (!submitRef.current && !openedDetail.current) void load(refresh); }} /> : undefined}>
-        <Text accessibilityRole="header" variant="headlineMedium" style={styles.title}>My Hours</Text>
-        <Text variant="bodyMedium" style={styles.subtitle}>Compare rostered and captured hours. Your manager must correct source attendance before approved time changes.</Text>
+        <Text variant="bodyMedium" style={styles.subtitle}>See the hours you’ve worked and any changes your pharmacy has approved.</Text>
         {firstIssue ? notice(firstIssue) : null}
         {submitError && canShowSnapshot ? <Text accessibilityRole="alert" style={styles.errorText}>{submitError}</Text> : null}
         {loading ? <ActivityIndicator accessibilityLabel="Loading your hours" style={styles.loading} /> : null}
@@ -255,8 +254,10 @@ export default function MyHoursScreen() {
         {canShowSnapshot && confirmedFirstPage && !scopedIssue && !loading && !refreshing && rows.length === 0 ? (
           <Card mode="outlined" style={styles.card}>
             <Card.Content style={styles.noticeContent}>
-              <Text>No timesheet periods are available yet.</Text>
-              <Text variant="bodySmall">If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Text>
+              <Text variant="titleMedium">No timesheets yet</Text>
+              <Text>Timesheets show up here after you work a rostered shift. Paid by invoice instead? You don&apos;t need a timesheet to invoice.</Text>
+              <Button mode="contained" contentStyle={actionSize} onPress={() => router.push(`/${user?.role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff'}/invoice` as any)}>Go to invoices</Button>
+              <Button mode="outlined" contentStyle={actionSize} onPress={() => router.push('/attendance/clock' as any)}>Clock &amp; breaks</Button>
             </Card.Content>
           </Card>
         ) : null}

@@ -1,6 +1,8 @@
 import React, { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Switch } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HERO_BAR } from './ShellTabBar';
 import { reloadAppAsync } from 'expo';
 import { useRouter } from 'expo-router';
 import {
@@ -138,6 +140,7 @@ function DarkModeRow() {
  * `children` render after the groups, above Account (e.g. the manager activity feed).
  */
 export function MoreScreen({ children }: { children?: ReactNode }) {
+  const insets = useSafeAreaInsets();
   const shell = useShell();
   const tools = usePlatformTools();
   const router = useRouter();
@@ -183,7 +186,8 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
   const account = shell.account.filter((item) => !item.hidden);
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + HERO_BAR + space.lg }]}>
+      <Text accessibilityRole="header" style={styles.pageTitle}>More</Text>
       {groups.map((group) => (
         <SectionCard key={group.title} title={group.title} flush dense>
           <Rows items={group.items} tone={group.tone} onItem={open} />
@@ -239,7 +243,8 @@ export default MoreScreen;
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.pageBg },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
+  pageTitle: { color: colors.textNavy, fontFamily: font.outfit.medium, fontSize: type.headlineMedium.fontSize, lineHeight: type.headlineMedium.lineHeight, letterSpacing: type.headlineMedium.letterSpacing },
+  content: { padding: space.lg, gap: space.lg,  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

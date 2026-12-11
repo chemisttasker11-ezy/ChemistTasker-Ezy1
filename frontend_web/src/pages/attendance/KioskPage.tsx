@@ -60,12 +60,12 @@ import KioskBreakDialog, { type KioskStaffLookup } from "./KioskBreakDialog";
 // The shared counter runs at a distance and in changing pharmacy lighting.
 const counter = {
   backdrop: "#edf1f5",
-  ink: "#152b43",
+  ink: "#021F4C",
   muted: "#435970",
   line: "#cfdae5",
-  accent: "#245581",
+  accent: "#028DE0",
   key: "#f4f7fa",
-  focus: "#285c90",
+  focus: "#01C2D9",
 };
 const counterAction = {
   minHeight: 44,
@@ -351,6 +351,10 @@ export default function KioskPage() {
   const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
   const receiptRegion = useRef<HTMLElement | null>(null);
   const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
+  const settingsPinInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (showSettingsUnlock && settingsError && !settingsBusy) settingsPinInput.current?.focus();
+  }, [showSettingsUnlock, settingsError, settingsBusy]);
   useEffect(() => {
     if (setupStep === "SETUP_REQUIRED") {
       setupOtpInput.current?.focus();
@@ -362,11 +366,18 @@ export default function KioskPage() {
   const publishReceipt = (receipt: AttendanceReceipt) => {
     if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
   };
+  const returnFromReceipt = useRef(false);
   const dismissReceipt = useCallback(() => {
-    if (receiptRegion.current?.contains(document.activeElement)) staffIdentifierInput.current?.focus();
+    returnFromReceipt.current = !!receiptRegion.current?.contains(document.activeElement);
     setActionReceipt(null);
   }, []);
   const visibleReceipt = actionReceipt?.clockScope === clockScope.current ? actionReceipt : null;
+  useEffect(() => {
+    if (!visibleReceipt && returnFromReceipt.current) {
+      returnFromReceipt.current = false;
+      staffIdentifierInput.current?.focus();
+    }
+  }, [visibleReceipt]);
 
   // Format the terminal's clock for the pharmacy without changing any attendance timestamps.
   const [clockInstant, setClockInstant] = useState(() => new Date().toISOString());
@@ -816,7 +827,7 @@ export default function KioskPage() {
   // Check if worker needs PIN setup or dispatch OTP to email
   const handleCheckOrTriggerSetup = async (forceReset: boolean = false, forceResend: boolean = false) => {
     if (!identifier.trim()) {
-      setPinError("Please enter your staff email or numeric ID.");
+      setPinError("Enter your staff email or ID.");
       return;
     }
 
@@ -1369,7 +1380,7 @@ export default function KioskPage() {
         fontFamily: "'Inter', sans-serif",
       }}
     >
-      <Box component="header" sx={{ bgcolor: "#102740", color: "#fff" }}>
+      <Box component="header" sx={{ bgcolor: "#021F4C", color: "#fff" }}>
         <Stack
           direction="row"
           alignItems="center"
@@ -1378,8 +1389,8 @@ export default function KioskPage() {
             maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1.25, md: 1.5 }, gap: 2,
             "@media (max-width: 400px)": {
               display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) auto",
-              gridTemplateAreas: "'site settings' 'time time'",
+              gridTemplateColumns: "minmax(0, 1fr) 56px",
+              gridTemplateAreas: "'site settings' 'time offline'",
               alignItems: "start",
               columnGap: 1,
               rowGap: 0.75,
@@ -1387,6 +1398,7 @@ export default function KioskPage() {
               "& .counter-meta": { display: "contents" },
               "& .counter-time": { gridArea: "time", maxWidth: "none", textAlign: "left" },
               "& .counter-settings": { gridArea: "settings" },
+              "& .counter-offline": { gridArea: "offline", fontSize: 14, px: 0.5, textAlign: "center" },
             },
           }}
         >
@@ -1397,26 +1409,27 @@ export default function KioskPage() {
             <Typography component="h1" sx={{
               overflowWrap: "anywhere",
               fontFamily: "'Outfit', sans-serif",
-              fontSize: { xs: "1.05rem", md: "1.25rem" }, fontWeight: 600, lineHeight: 1.25,
+              fontSize: { xs: "20px", md: "1.375rem" }, fontWeight: 600, lineHeight: 1.25,
             }}>
               {pharmacyName}
             </Typography>
           </Box>
           <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
             <Typography className="counter-time" sx={{
-              color: "#e2ebf4", textAlign: "right", fontWeight: 500, lineHeight: 1.25,
+              color: "#e2ebf4", textAlign: "right", fontWeight: 700, lineHeight: 1.25,
               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
-              fontSize: currentTime ? { xs: "0.875rem", md: "1.05rem" } : "0.75rem",
+              fontSize: currentTime ? { xs: "16px", sm: "1.625rem" } : "0.75rem",
               fontVariantNumeric: "tabular-nums",
             }}>
               {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
+            {!online && <Box className="counter-offline" sx={{ bgcolor: "#ffda9a", color: "#613a12", px: 1.25, py: .5, borderRadius: 4, fontWeight: 700 }}>Offline</Box>}
             <IconButton
               className="counter-settings"
               aria-label="Kiosk settings"
               onClick={() => void openKioskSettings()}
               sx={{
-                color: "#d2dfed", borderRadius: 2, width: 44, height: 44,
+                color: "#d2dfed", borderRadius: 2, width: 48, height: 56,
                 "&:hover": { bgcolor: "#28415c", color: "#fff" },
                 "&.Mui-focusVisible": { outline: "2px solid #fff", outlineOffset: 2 },
               }}
@@ -1427,7 +1440,7 @@ export default function KioskPage() {
         </Stack>
       </Box>
 
-      <Box component="main" sx={{ maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 2, md: 2.5 } }}>
+      <Box component="main" sx={{ maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1, md: 1 } }}>
         {visibleReceipt && (() => {
           const label = actionLabel[visibleReceipt.action];
           const local = visibleReceipt.source === "local";
@@ -1453,9 +1466,9 @@ export default function KioskPage() {
               aria-labelledby="attendance-receipt-heading"
               elevation={0}
               sx={{
-                mb: 2, p: { xs: 1.5, sm: 2 }, minWidth: 0,
+                mb: 2, p: { xs: 3, sm: 4 }, minWidth: 0, minHeight: 220, display: "grid", alignItems: "center",
                 border: `1px solid ${edge}`, borderRadius: 2, bgcolor: surface, color: ink,
-                "&:focus": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
+                "&:focus-visible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
               }}
             >
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
@@ -1466,17 +1479,17 @@ export default function KioskPage() {
                     : <AccessTimeIcon aria-hidden="true" sx={{ fontSize: 24, mt: 0.2, flexShrink: 0 }} />}
                   <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                     <Typography id="attendance-receipt-heading" component="h2" sx={{
-                      fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: "1.25rem", lineHeight: 1.25,
+                      fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: "2rem", lineHeight: 1.25,
                     }}>
                       {heading}
                     </Typography>
                     {detail && <Typography sx={{ mt: 0.4, fontSize: "1rem", lineHeight: 1.45 }}>{detail}</Typography>}
-                    <Typography sx={{ fontSize: "0.875rem", lineHeight: 1.5, mt: 0.55 }}>
-                      Staff: <strong>{visibleReceipt.workerName}</strong> · {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
+                    <Typography sx={{ fontSize: "1.75rem", fontWeight: 700, lineHeight: 1.5, mt: 0.55 }}>
+                      <strong>{visibleReceipt.workerName.split(/\s+/)[0]}</strong> · {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
                     </Typography>
                   </Box>
                 </Stack>
-                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 76 }}
+                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 120, minHeight: 56, fontSize: 18 }}
                   onClick={dismissReceipt}>
                   Done
                 </Button>
@@ -1486,12 +1499,13 @@ export default function KioskPage() {
         })()}
 
         <Grid container sx={{
+          display: visibleReceipt ? "none" : undefined,
           maxWidth: managerNeeded ? 608 : undefined, mx: "auto", width: "100%", bgcolor: "#fff",
           border: `1px solid ${counter.line}`, borderRadius: 3,
         }}>
           <Grid size={{ xs: 12, md: showStaffPin ? 6 : 12 }}>
             <Box component="section" aria-labelledby="counter-scan-title" sx={{
-              p: { xs: 2, sm: 3, md: 4 },
+              p: { xs: 2, sm: 2, md: 2 },
               textAlign: "center", minWidth: 0,
               borderBottom: showStaffPin ? { xs: `1px solid ${counter.line}`, md: 0 } : 0,
             }}>
@@ -1501,7 +1515,7 @@ export default function KioskPage() {
                   : <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />}
                 <Typography id="counter-scan-title" component="h2" sx={{
                   fontFamily: "'Outfit', sans-serif", fontWeight: 600,
-                  fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
+                  fontSize: { xs: "20px", md: "1.9rem" }, lineHeight: 1.16,
                 }}>
                   {managerNeeded || desktopOffline ? scanMessage : "Scan in the ChemistTasker app"}
                 </Typography>
@@ -1534,7 +1548,7 @@ export default function KioskPage() {
                     )}
                     <Typography sx={{
                       color: desktopOffline ? "#613a12" : counter.muted,
-                      fontSize: desktopOffline ? "0.9375rem" : 15,
+                      fontSize: 15,
                       mt: managerNeeded || desktopOffline ? 0 : 0.5,
                     }}>
                       {qrRevoked
@@ -1542,11 +1556,12 @@ export default function KioskPage() {
                         : browserCannotRecord
                           ? "You can’t clock in or out until this kiosk reconnects. Tell your manager."
                           : !online
-                            ? "If you normally use a staff PIN here, try it below. Otherwise, tell your manager."
+                            ? "No internet connection. If you have a staff PIN for this kiosk, use it here. Otherwise, tell your manager."
                             : qrError && !qrLoading
                               ? "Use your staff PIN below, or try a new code."
                               : "The code will appear here."}
                     </Typography>
+                    {desktopOffline && <Typography sx={{ mt: 1, fontSize: 15 }}>Clock-ins are saved on this kiosk and sent when it reconnects.</Typography>}
                   </Box>
                   {canJumpToStaffPin && (
                     <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
@@ -1582,18 +1597,18 @@ export default function KioskPage() {
                   "& p": { lineHeight: 1.5 },
                 }}>
                   <summary>Help for locums and new staff</summary>
-                  <Stack spacing={1}>
-                    <Typography variant="body2">
+                  <Stack component="ul" spacing={0.5} sx={{ pl: 2.5, m: 0, "& p": { fontSize: 15 } }}>
+                    <Typography component="li" variant="body2">
                       <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
                         ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
                         : readyQrToken
                           ? "If you don’t have a staff membership here, scan the QR code in the mobile app."
                           : "If you don’t have a staff membership here, try the QR code when it returns or tell your manager."}
                     </Typography>
-                    <Typography variant="body2">
+                    <Typography component="li" variant="body2">
                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
                     </Typography>
-                    <Typography variant="body2">
+                    <Typography component="li" variant="body2">
                       <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
                         ? "wait until this pharmacy’s QR code returns, or tell your manager."
                         : readyQrToken
@@ -1601,7 +1616,7 @@ export default function KioskPage() {
                           : "try the QR code when it returns or tell your manager."} Your manager must approve your work before you’re paid.
                     </Typography>
                     {desktopRuntime && (
-                      <Typography variant="body2">
+                      <Typography component="li" variant="body2">
                         <strong>Offline:</strong> The app can’t scan while this kiosk is offline. Staff with a PIN can use it if offline access is still valid.
                       </Typography>
                     )}
@@ -2037,7 +2052,7 @@ export default function KioskPage() {
                         boxShadow: "0 4px 14px rgba(16, 185, 129, 0.4)",
                       }}
                     >
-                      {setupLoading ? <CircularProgress size={24} color="inherit" /> : "Save PIN & Clock In"}
+                      {setupLoading ? <CircularProgress size={24} color="inherit" /> : "Save PIN & clock in"}
                     </Button>
                   </Stack>
                 </Stack>
@@ -2048,7 +2063,7 @@ export default function KioskPage() {
                     <DialpadIcon aria-hidden="true" sx={{ color: counter.accent, fontSize: 27 }} />
                     <Typography component="h2" sx={{
                       fontFamily: "'Outfit', sans-serif", fontWeight: 600,
-                      fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
+                      fontSize: { xs: "20px", md: "1.9rem" }, lineHeight: 1.16,
                     }}>
                       Use your staff PIN
                     </Typography>
@@ -2056,7 +2071,10 @@ export default function KioskPage() {
                   <TextField
                     label="Staff email or ID"
                     inputRef={staffIdentifierInput}
-                    placeholder="Staff Email or ID"
+                    placeholder="Staff email or ID"
+                    error={pinError === "Enter your staff email or ID."}
+                    helperText={pinError === "Enter your staff email or ID." ? pinError : " "}
+                    FormHelperTextProps={{ sx: { minHeight: 18, my: 0 } }}
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     fullWidth
@@ -2084,108 +2102,90 @@ export default function KioskPage() {
                   />
 
                   {desktopRuntime && (
-                    <Grid container spacing={1.2}>
+                    <Grid container spacing={1}>
                       <Grid size={{ xs: 6 }}>
                       <Button
                         fullWidth
                         aria-pressed={requestedPinAction === "CLOCK_IN"}
+                        startIcon={requestedPinAction === "CLOCK_IN" ? <CheckCircleOutlineIcon /> : undefined}
                         variant={requestedPinAction === "CLOCK_IN" ? "contained" : "outlined"}
                         onClick={() => setRequestedPinAction("CLOCK_IN")}
                         disabled={pinSubmitting}
                         sx={{
-                          ...counterAction, minHeight: 46,
-                          bgcolor: requestedPinAction === "CLOCK_IN" ? "#e0edf9" : "#fff",
+                          ...counterAction, minHeight: 60,
+                          color: requestedPinAction === "CLOCK_IN" ? "#fff" : counter.accent,
+                          bgcolor: requestedPinAction === "CLOCK_IN" ? "#028DE0" : "#fff",
                           border: `1px solid ${requestedPinAction === "CLOCK_IN" ? counter.accent : "#8fa6bd"}`,
                           boxShadow: "none",
                         }}
                       >
-                        Clock In
+                        Clock in
                       </Button>
                       </Grid>
                       <Grid size={{ xs: 6 }}>
                       <Button
                         fullWidth
                         aria-pressed={requestedPinAction === "CLOCK_OUT"}
+                        startIcon={requestedPinAction === "CLOCK_OUT" ? <CheckCircleOutlineIcon /> : undefined}
                         variant={requestedPinAction === "CLOCK_OUT" ? "contained" : "outlined"}
                         onClick={() => setRequestedPinAction("CLOCK_OUT")}
                         disabled={pinSubmitting}
                         sx={{
-                          ...counterAction, minHeight: 46,
-                          bgcolor: requestedPinAction === "CLOCK_OUT" ? "#e0edf9" : "#fff",
+                          ...counterAction, minHeight: 60,
+                          color: requestedPinAction === "CLOCK_OUT" ? "#fff" : counter.accent,
+                          bgcolor: requestedPinAction === "CLOCK_OUT" ? "#028DE0" : "#fff",
                           border: `1px solid ${requestedPinAction === "CLOCK_OUT" ? counter.accent : "#8fa6bd"}`,
                           boxShadow: "none",
                         }}
                       >
-                        Clock Out
+                        Clock out
                       </Button>
                       </Grid>
                       <Grid size={{ xs: 12 }}>
                         <Box role="group" aria-label="Staff breaks" sx={{
                           display: "grid",
                           gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))" },
-                          gap: 1,
+                          gap: 1.25,
                           "& button": {
-                            ...counterAction, px: 0.5, fontSize: 12, lineHeight: 1.25, boxShadow: "none",
-                            "&[aria-pressed=true]": { bgcolor: "#e0edf9", border: `1px solid ${counter.accent}` },
+                            ...counterAction, minHeight: 56, px: 0.5, fontSize: 14, lineHeight: 1.25, boxShadow: "none",
+                            "&[aria-pressed=true]": { bgcolor: "#028DE0", color: "#fff", border: `1px solid ${counter.accent}` },
                           },
                         }}>
                           <Button fullWidth disabled={pinSubmitting}
                             aria-pressed={requestedPinAction === "BREAK_START" && requestedBreakKind === 'PAID'}
                             variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'PAID' ? "contained" : "outlined"}
+                            startIcon={requestedPinAction === "BREAK_START" && requestedBreakKind === "PAID" ? <CheckCircleOutlineIcon /> : undefined}
                             onClick={() => { setRequestedBreakKind('PAID'); setRequestedPinAction("BREAK_START"); }}>
                             Paid break (10 min)
                           </Button>
                           <Button fullWidth disabled={pinSubmitting}
                             aria-pressed={requestedPinAction === "BREAK_START" && requestedBreakKind === 'UNPAID'}
                             variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'UNPAID' ? "contained" : "outlined"}
+                            startIcon={requestedPinAction === "BREAK_START" && requestedBreakKind === "UNPAID" ? <CheckCircleOutlineIcon /> : undefined}
                             onClick={() => { setRequestedBreakKind('UNPAID'); setRequestedPinAction("BREAK_START"); }}>
                             Unpaid break (30 min)
                           </Button>
                           <Button fullWidth disabled={pinSubmitting}
                             aria-pressed={requestedPinAction === "BREAK_END"}
                             variant={requestedPinAction === "BREAK_END" ? "contained" : "outlined"}
+                            startIcon={requestedPinAction === "BREAK_END" ? <CheckCircleOutlineIcon /> : undefined}
                             onClick={() => setRequestedPinAction("BREAK_END")}>
-                            End Break
+                            End break
                           </Button>
                         </Box>
                       </Grid>
                     </Grid>
                   )}
 
-                  <TextField
-                    placeholder="PIN"
-                    slotProps={{ htmlInput: { "aria-label": "Masked attendance PIN" } }}
-                    value={pin ? "•".repeat(pin.length) : ""}
-                    fullWidth
-                    size="small"
-                    disabled
-                    sx={{
-                      bgcolor: counter.key,
-                      borderRadius: "14px",
-                      "& .MuiOutlinedInput-notchedOutline": { borderColor: counter.line },
-                      "& .MuiInputBase-input.Mui-disabled": {
-                        WebkitTextFillColor: counter.ink,
-                        color: counter.ink,
-                        textAlign: "center",
-                        letterSpacing: 12,
-                        fontSize: 28,
-                        fontWeight: 700,
-                        py: 0.55,
-                      },
-                      "& input::placeholder": {
-                        WebkitTextFillColor: counter.muted,
-                        color: counter.muted,
-                        opacity: 0.85,
-                        textAlign: "center",
-                        letterSpacing: 1,
-                        fontSize: 16,
-                        fontWeight: 600,
-                      },
-                    }}
-                  />
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1.5} aria-label={`Staff PIN, ${pin.length} digits entered`}>
+                    <Typography sx={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Staff PIN <Box component="span" sx={{ fontWeight: 400, color: counter.muted }}>· 4 to 6 digits</Box></Typography>
+                    <Stack direction="row" spacing={1}>
+                      {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <Box key={i} aria-hidden="true" sx={{ width: 36, height: 32, border: `1px solid ${counter.line}`, borderRadius: 1, display: "grid", placeItems: "center", bgcolor: "#fff", fontSize: 24, color: counter.ink }}>{i < pin.length ? "•" : ""}</Box>)}
+                    </Stack>
+                  </Stack>
 
                   {/* Touch Keypad */}
-                  <Grid container spacing={1.2} sx={{ mt: 0.5 }}>
+                  <Grid container spacing={1} sx={{ mt: 0.25 }}>
                     {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
                       <Grid size={{ xs: 4 }} key={digit}>
                         <Button
@@ -2194,7 +2194,7 @@ export default function KioskPage() {
                           onClick={() => handlePinDigit(digit)}
                           disabled={pinLocked || pinSubmitting}
                           sx={{
-                            height: 48,
+                            height: 56,
                             fontSize: 21,
                             fontWeight: 700,
                             color: counter.ink,
@@ -2217,7 +2217,7 @@ export default function KioskPage() {
                         onClick={handlePinClear}
                         disabled={pinLocked || pinSubmitting}
                         sx={{
-                          height: 48,
+                          height: 56,
                           fontWeight: 700,
                           fontSize: 15,
                           color: counter.accent,
@@ -2239,7 +2239,7 @@ export default function KioskPage() {
                         onClick={() => handlePinDigit("0")}
                         disabled={pinLocked || pinSubmitting}
                         sx={{
-                          height: 48,
+                          height: 56,
                           fontSize: 21,
                           fontWeight: 700,
                           color: counter.ink,
@@ -2262,7 +2262,7 @@ export default function KioskPage() {
                         onClick={handlePinBackspace}
                         disabled={pinLocked || pinSubmitting}
                         sx={{
-                          height: 48,
+                          height: 56,
                           color: counter.ink,
                           bgcolor: counter.key,
                           borderColor: counter.line,
@@ -2277,7 +2277,7 @@ export default function KioskPage() {
                   </Grid>
 
                   <Stack spacing={1.15} ref={counterPinFeedback} sx={{ scrollMarginBlock: 8 }}>
-                    {pinError && (
+                    {pinError && pinError !== "Enter your staff email or ID." && (
                       <Alert
                         id="counter-pin-feedback"
                         severity={pinResultUnconfirmed ? "warning" : "error"}
@@ -2306,6 +2306,7 @@ export default function KioskPage() {
                         ) : pinError}
                       </Alert>
                     )}
+                    <Stack direction={offerUnconfirmedExit ? "row" : "column"} spacing={1.25} sx={{ "& > *": { flex: 1 } }}>
                     <Button
                       variant={offerUnconfirmedExit ? "outlined" : "contained"}
                       size="large"
@@ -2313,10 +2314,10 @@ export default function KioskPage() {
                       aria-describedby={pinError ? "counter-pin-feedback" : undefined}
                       disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
                       sx={{
-                        minHeight: 48,
+                        minHeight: 56,
                         fontWeight: 650,
                         fontSize: 16,
-                        bgcolor: offerUnconfirmedExit ? "#fff" : "#183e65",
+                        bgcolor: offerUnconfirmedExit ? "#fff" : "#028DE0",
                         color: offerUnconfirmedExit ? counter.accent : "#fff",
                         borderColor: offerUnconfirmedExit ? counter.accent : undefined,
                         textTransform: "none",
@@ -2335,13 +2336,13 @@ export default function KioskPage() {
                         ? <CircularProgress size={24} sx={{ color: "#ffffff" }} />
                         : desktopRuntime
                           ? `Confirm ${requestedPinAction === "CLOCK_IN"
-                            ? "Clock In"
+                            ? "clock in"
                             : requestedPinAction === "CLOCK_OUT"
-                              ? "Clock Out"
+                              ? "clock out"
                               : requestedPinAction === "BREAK_START"
-                                ? "Start Break"
-                                : "End Break"}`
-                          : "Confirm Clock In / Out"}
+                                ? "start break"
+                                : "end break"}`
+                          : "Confirm clock in / out"}
                     </Button>
                     {offerUnconfirmedExit && (
                       <Button
@@ -2350,7 +2351,7 @@ export default function KioskPage() {
                         aria-describedby="counter-pin-feedback"
                         onClick={clearUnconfirmedStaffDetails}
                         sx={{
-                          ...counterAction, minHeight: 48, whiteSpace: "normal",
+                          ...counterAction, minHeight: 56, whiteSpace: "normal",
                           bgcolor: "#183e65", color: "#fff", boxShadow: "none",
                           "&:hover": { bgcolor: "#255581", boxShadow: "none" },
                         }}
@@ -2358,6 +2359,7 @@ export default function KioskPage() {
                         Clear my details
                       </Button>
                     )}
+                    </Stack>
                   </Stack>
 
                   <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap columnGap={0.5}>
@@ -2368,12 +2370,12 @@ export default function KioskPage() {
                     <Stack direction="row" spacing={0.5}>
                       <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
                         aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                        sx={{ ...counterAction, px: 1 }}>
+                        sx={{ ...counterAction, px: 1, minHeight: 44 }}>
                         {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
                       </Button>
                       <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
                         aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                        sx={{ ...counterAction, px: 1 }}>
+                        sx={{ ...counterAction, px: 1, minHeight: 44 }}>
                         Reset PIN
                       </Button>
                     </Stack>
@@ -2385,7 +2387,7 @@ export default function KioskPage() {
         </Grid>
 
         {/* The optional browser break tools never interrupt the main clock-in actions. */}
-        {!desktopRuntime && online && !qrRevoked && (
+        {!visibleReceipt && !desktopRuntime && online && !qrRevoked && (
           <Stack component="section" aria-labelledby="kiosk-break-tools" direction={{ xs: "column", md: "row" }}
             alignItems={{ xs: "stretch", md: "center" }} justifyContent="space-between" sx={{
               gap: 1, mt: 1.5, px: { xs: 0.5, md: 1 }, py: 1, color: counter.muted,
@@ -2463,7 +2465,7 @@ export default function KioskPage() {
           }}
         >
           <LockOutlinedIcon aria-hidden="true" sx={{ flexShrink: 0, color: managerSettings.accent, fontSize: 22 }} />
-          Manager Access
+          Manager access
         </DialogTitle>
         <DialogContent sx={{ px: { xs: 1.75, sm: 2.5 }, pb: { xs: 1.5, sm: 2.25 } }}>
           <Stack spacing={1}>
@@ -2472,6 +2474,7 @@ export default function KioskPage() {
             </Typography>
             <TextField
               autoFocus
+              inputRef={settingsPinInput}
               fullWidth
               label="Dashboard PIN"
               type="password"
@@ -2511,6 +2514,15 @@ export default function KioskPage() {
                 {settingsError}
               </Alert>
             )}
+            <Box role="group" aria-label="Dashboard PIN keypad" sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.25 }}>
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Backspace"].map(key => (
+                <Button key={key} variant="outlined" disabled={settingsBusy} aria-label={key === "Backspace" ? "Delete last digit" : key === "Clear" ? "Clear PIN" : key}
+                  onClick={() => setSettingsPin(value => key === "Clear" ? "" : key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, 6))}
+                  sx={{ minHeight: 56, color: "#fff", borderColor: "#68819a", fontSize: 18, textTransform: "none" }}>
+                  {key === "Backspace" ? <BackspaceIcon /> : key}
+                </Button>
+              ))}
+            </Box>
           </Stack>
         </DialogContent>
         <DialogActions sx={{
@@ -2530,14 +2542,14 @@ export default function KioskPage() {
             variant="contained"
             disableElevation
             sx={{
-              ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
-              "&:hover": { bgcolor: "#a4f1f6" },
+              ...managerAction, bgcolor: "#028DE0", color: "#fff",
+              "&:hover": { bgcolor: "#006fb4" },
               "&.Mui-disabled": { bgcolor: "#2e485c", color: managerSettings.muted },
             }}
             disabled={settingsBusy || !/^\d{6}$/.test(settingsPin)}
             onClick={() => void unlockKioskSettings()}
           >
-            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Checking dashboard PIN" /> : "Unlock Settings"}
+            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Checking dashboard PIN" /> : "Unlock settings"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -2586,7 +2598,7 @@ export default function KioskPage() {
             </Typography>
             <Typography component="h2" id="kiosk-terminal-settings-title" sx={{
               fontSize: { xs: 21, sm: 26 }, lineHeight: 1.2, mt: .45, fontWeight: 780, letterSpacing: "-.025em",
-            }}>Kiosk Terminal Settings</Typography>
+            }}>Kiosk terminal settings</Typography>
           </Box>
         </DialogTitle>
         <DialogContent
@@ -2724,7 +2736,7 @@ export default function KioskPage() {
         open={Boolean(doubleClockDialog)}
         onClose={handleCancelDoubleClock}
       >
-        <DialogTitle>Confirm Clock Action</DialogTitle>
+        <DialogTitle>Confirm clock action</DialogTitle>
         <DialogContent>
           <Typography>{doubleClockDialog?.message}</Typography>
         </DialogContent>

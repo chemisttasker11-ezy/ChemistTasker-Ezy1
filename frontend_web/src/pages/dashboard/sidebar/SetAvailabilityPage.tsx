@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../../constants/brandTheme';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -66,7 +67,7 @@ const DNA = {
   muted: 'var(--ct-text-secondary)',
   line: '#E5ECF7',
   blue: '#3C18A8',
-  violet: '#5222B8',
+  violet: BRAND_COLORS.purple,
   magenta: '#EA0A8E',
   cyan: '#08BEEA',
   mint: '#00A878',

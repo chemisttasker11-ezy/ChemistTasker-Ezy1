@@ -957,7 +957,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
                   startIcon={<TuneIcon />}
                   onClick={() => setIsSidebarOpen(true)}
                   variant="outlined"
-                  sx={{ display: { xs: "inline-flex", lg: "none" }, px: 2.25, minHeight: 48, color: "#5222B8", borderColor: "#C8B8E5", fontWeight: 800, textTransform: "none" }}
+                  sx={{ display: { xs: "inline-flex", lg: "none" }, px: 2.25, minHeight: 48, color: "#421CAD", borderColor: "#C8B8E5", fontWeight: 800, textTransform: "none" }}
                 >
                   Filters{activeFilterCount > 0 ? " (" + activeFilterCount + ")" : ""}
                 </Button>

@@ -152,7 +152,7 @@ test('R shell_title: owner poster gets web Shift Centre title and subtitle above
   app.state.pathname = '/owner/shifts';
   app.state.section = 'active';
   const shown = texts(app.render().tree);
-  assert.ok(shown.includes('Shift Centre'), 'poster header');
+  assert.ok(shown.includes('Shift centre'), 'poster header');
   assert.ok(shown.includes('Fill open shifts, check who is booked and look back at past shifts across your pharmacies.'), 'web owner subtitle');
 });
 test('R shell_title: organization poster gets its distinct Shift Centre subtitle', () => {
@@ -161,7 +161,7 @@ test('R shell_title: organization poster gets its distinct Shift Centre subtitle
   app.state.pathname = '/organization/shifts';
   app.state.section = 'active';
   const shown = texts(app.render().tree);
-  assert.ok(shown.includes('Shift Centre'));
+  assert.ok(shown.includes('Shift centre'));
   assert.ok(shown.includes("Fill open shifts and check coverage across your organisation's pharmacies."));
 });
 test('C worker screen retains its existing sections without manager header', () => {
@@ -170,7 +170,7 @@ test('C worker screen retains its existing sections without manager header', () 
   app.state.pathname = '/pharmacist/shifts';
   app.state.section = 'confirmed';
   const shown = texts(app.render().tree);
-  assert.equal(shown.includes('Shift Centre'), false);
+  assert.equal(shown.includes('Shift centre'), false);
   assert.deepEqual(app.render().mounted, ['personal-confirmed-api']);
 });
 

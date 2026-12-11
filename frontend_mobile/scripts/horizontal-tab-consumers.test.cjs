@@ -91,8 +91,10 @@ for (const role of ['pharmacist', 'otherstaff']) {
   });
 }
 test('finance changes section and status through production callbacks', () => {
-  // Simulate a completed issued-invoice read for the signed-in fixture scope.
-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 7: '77:issued:0:', 11: false }, {
+  // Simulate a completed issued-invoice read (one invoice) for the signed-in fixture scope.
+  const invoice = { id: 1, number: 'INV-1', kind: 'invoice', voided: false, balance: '0', version: 1,
+    payload: { customer: { name: 'Fixture customer' }, lines: [] }, calculation: { payable: '0', gst: '0' } };
+  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 5: [invoice], 7: '77:issued:0:', 11: false }, {
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 77, role: 'PHARMACIST' }, identityGeneration: 0 }) },
   });
   let tree = h.render({});

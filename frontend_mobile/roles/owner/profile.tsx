@@ -41,10 +41,10 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
   const webBaseUrl = 'https://www.chemisttasker.com.au';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
   const menuItems = [
-    { title: 'Profile QR', description: 'Share selected pharmacies or invite a scanned worker', icon: 'qrcode-scan', route: '/profile/network' },
+    { title: 'Profile QR', description: 'Share your pharmacies or invite a worker by QR', icon: 'qrcode-scan', route: '/profile/network' },
     {
-      title: 'Profile Detail',
-      description: 'Open owner onboarding profile fields',
+      title: 'Owner details',
+      description: 'Update your owner details',
       icon: 'account-edit-outline',
       route: '/owner/profile-detail',
     }
@@ -213,7 +213,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
               </Text>
               <View style={styles.roleBadge}>
                 <Text variant="labelSmall" style={styles.roleText}>
-                  {profile?.role?.replace('_', ' ')}
+                  {profile?.role?.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())}
                 </Text>
               </View>
             </View>
@@ -258,7 +258,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
             />
             <Divider />
             <List.Item
-              title="App Settings"
+              title="App preferences"
               left={props => <List.Icon {...props} icon="cog" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => router.push('/app-preferences' as any)}
@@ -418,7 +418,6 @@ const styles = StyleSheet.create({
   roleText: {
     color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
-    textTransform: 'uppercase',
   },
   section: {
     paddingHorizontal: 16,

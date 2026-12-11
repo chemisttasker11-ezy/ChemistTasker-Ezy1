@@ -338,8 +338,8 @@ export default function Login() {
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
               sx={{
-                color: '#5222B8',
-                '&.Mui-checked': { color: '#5222B8' },
+                color: '#421CAD',
+                '&.Mui-checked': { color: '#421CAD' },
               }}
             />
           }
@@ -366,7 +366,7 @@ export default function Login() {
             disabled={loading || Boolean(challenge && !code.trim()) || (!challenge && captchaRequired && !captchaToken)}
             sx={{ 
               py: 1.5,
-              backgroundColor: '#5222B8', // Themed button color
+              backgroundColor: '#421CAD', // Themed button color
               '&:hover': {
                   backgroundColor: '#00877d'
               }
@@ -378,14 +378,14 @@ export default function Login() {
         </form>
 
         {!challenge && <><Box mt={2} textAlign="center">
-          <Link component={RouterLink} to={authStepHref("/password-reset", location.search)} color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/password-reset", location.search)} color="#421CAD">
             Forgot Password?
           </Link>
         </Box>
 
         <Typography variant="body2" mt={3} textAlign="center">
           Don&apos;t have an account?{' '}
-          <Link component={RouterLink} to={authStepHref("/register", location.search)} fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/register", location.search)} fontWeight="bold" color="#421CAD">
             Register
           </Link>
         </Typography>
@@ -394,11 +394,11 @@ export default function Login() {
 
         <Typography variant="caption" mt={2} display="block" textAlign="center" color="text.secondary">
           By using ChemistTasker, you agree to the{" "}
-          <Link component={RouterLink} to="/terms-of-service" color="#5222B8">
+          <Link component={RouterLink} to="/terms-of-service" color="#421CAD">
             Terms of Service
           </Link>{" "}
           and{" "}
-          <Link component={RouterLink} to="/privacy-policy" color="#5222B8">
+          <Link component={RouterLink} to="/privacy-policy" color="#421CAD">
             Privacy Policy
           </Link>
           .

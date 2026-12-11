@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import type { Shift } from '@chemisttasker/shared-core';
 import ShiftList from './ShiftList';
+import { SHIFT_ROLE_LABELS } from '../utils/shift';
 
-const ROLE_LABELS: Record<string, string> = {
-  PHARMACIST: 'Pharmacist', INTERN: 'Intern Pharmacist', TECHNICIAN: 'Dispensary Technician',
-  ASSISTANT: 'Assistant', STUDENT: 'Pharmacy Student', EXPLORER: 'New to pharmacy',
-};
 const noop = () => undefined;
 const none = new Set<number>();
 
@@ -16,7 +13,7 @@ export default function ShiftBoardPreview({ shift }: { shift: Shift }) {
   // The board reads a few server-computed display fields; fill them from the draft.
   const draft = {
     ...shift,
-    roleLabel: ROLE_LABELS[String(shift.roleNeeded)] ?? shift.roleNeeded,
+    roleLabel: SHIFT_ROLE_LABELS[String(shift.roleNeeded)] ?? shift.roleNeeded,
     uiLocationCity: pharmacy.suburb ?? '',
     uiLocationState: pharmacy.state ?? '',
     uiAddressLine: pharmacy.streetAddress ?? '',

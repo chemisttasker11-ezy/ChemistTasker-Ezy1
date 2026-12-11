@@ -1,8 +1,10 @@
+import { GuardedDatePickerInput } from '@/components/security/GuardedModal';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { ContentState } from '@/components/ui';
 import { useWindowDimensions } from 'react-native';
+import { ReceiptText } from 'lucide-react-native';
 import { ReceiptShareSession } from './receiptShare';
 import { Button, Chip, IconButton } from 'react-native-paper';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -25,7 +27,7 @@ import {
 } from '@chemisttasker/shared-core';
 import FinanceWorkspace from '@/roles/shared/invoices/FinanceWorkspace';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, Section } from './ParityUI';
-import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNumber } from './utils';
+import { dateFromIso, isoDate, dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNumber } from './utils';
 
 type FinanceScreen =
   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
@@ -170,13 +172,13 @@ function ScopedFinanceList({screen,generation}:{screen:FinanceListScreen;generat
     right:<IconButton icon="plus" accessibilityLabel={`Open form: ${details.createLabel.toLowerCase()}`} onPress={openCreate}/>};
 
   if (state.screen === 'customers') return <ParityPage {...common}>
-    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
     <Section title="Saved customers">{state.rows.length?state.rows.map(c=><DataRow key={c.id} title={c.name||c.legal_name}
       subtitle={`${c.email||'No invoice email'} · ${c.payment_terms_days}-day terms · ABN ${c.abn||'not supplied'}`+
       (c.abn_checked_at && c.abn_result
         ? ` · ABR: ${String(c.abn_result.entity_name||'Entity unknown')} · Status ${String(c.abn_result.abn_status||'Unknown')} · ${c.abn_result.abn_gst_registered===true?'GST registered':'GST not registered'} · Checked ${dateLabel(c.abn_checked_at)} · ABR does not prove ownership`
         : '')}
-      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState title="No customers" body="Create a customer before issuing invoices." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState icon={<ReceiptText />} title="No customers" body="Create a customer before issuing invoices." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+    <Button mode="text" onPress={financeHome}>CSV exports</Button>
   </ParityPage>;
 
   if (state.screen === 'items') {
@@ -196,16 +198,16 @@ function ScopedFinanceList({screen,generation}:{screen:FinanceListScreen;generat
     };
     return <ParityPage {...common} error={actionError}>
       <Section title="Saved items">
-        {state.rows.length?state.rows.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState title="No reusable items" body="Add common professional-service or expense items for faster invoicing." actionLabel={details.createLabel} onAction={openCreate}/>}
+        {state.rows.length?state.rows.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState icon={<ReceiptText />} title="No reusable items" body="Add common professional-service or expense items for faster invoicing." actionLabel={details.createLabel} onAction={openCreate}/>}
         <ActionButtons><Button mode="outlined" loading={actionBusy} disabled={actionBusy} onPress={()=>void seedRecommendedItems()}>Add recommended defaults</Button></ActionButtons>
       </Section>
     </ParityPage>;
   }
 
   return <ParityPage {...common}>
-    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
-    <MetricGrid items={[{label:'Expenses',value:state.rows.length},{label:'Evidence missing',value:state.rows.filter(e=>!e.evidence_confirmed).length,tone:state.rows.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
-    <Section title="Expenses">{state.rows.length?state.rows.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+    <MetricGrid items={[{label:'Expenses',value:state.rows.length},{label:'Evidence missing',value:state.rows.filter(e=>!e.evidence_confirmed).length,tone:state.rows.some(e=>!e.evidence_confirmed)?'warning':'neutral'}]}/>
+    <Section title="Your expenses">{state.rows.length?state.rows.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState icon={<ReceiptText />} title="No expenses" body="Record business expenses and attach evidence for your GST worksheet." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+    <Button mode="text" onPress={financeHome}>CSV exports</Button>
   </ParityPage>;
 }
 
@@ -289,8 +291,8 @@ function ExpenseEditor({expense,loading,error,onSaved}:{expense?:FinanceExpense;
     <Field label="Supplier" value={form.supplier} onChangeText={v=>setForm(x=>({...x,supplier:v}))}/>
     <Field label="Description" value={form.description} multiline onChangeText={v=>setForm(x=>({...x,description:v}))}/>
     <Field label="Category" value={form.category} onChangeText={v=>setForm(x=>({...x,category:v}))}/>
-    <Field label="Incurred date (YYYY-MM-DD)" value={form.incurred_on} onChangeText={v=>setForm(x=>({...x,incurred_on:v}))}/>
-    <Field label="Paid date (optional, YYYY-MM-DD)" value={form.paid_on||''} onChangeText={v=>setForm(x=>({...x,paid_on:v||null}))}/>
+    <GuardedDatePickerInput locale="en-AU" label="Incurred date" value={dateFromIso(form.incurred_on)} onChange={date=>date && setForm(x=>({...x,incurred_on:isoDate(date)}))} inputMode="start"/>
+    <GuardedDatePickerInput locale="en-AU" label="Paid date (optional)" value={dateFromIso(form.paid_on || undefined)} onChange={date=>setForm(x=>({...x,paid_on:date ? isoDate(date) : null}))} inputMode="start"/>
     <Field label="Amount (AUD)" value={String(form.amount)} keyboardType="decimal-pad" onChangeText={v=>setForm(x=>({...x,amount:v}))}/>
     <Field label="GST amount (AUD)" value={String(form.gst_amount)} keyboardType="decimal-pad" onChangeText={v=>setForm(x=>({...x,gst_amount:v}))}/>
     <ChoiceChips value={form.tax_code} onChange={v=>setForm(x=>({...x,tax_code:v as any}))} options={[{value:'GST',label:'GST'},{value:'GST_FREE',label:'GST free'},{value:'INPUT_TAXED',label:'Input taxed'},{value:'OUT_OF_SCOPE',label:'Out of scope'}]}/>
@@ -413,7 +415,7 @@ function ExpenseReceipt({expense,onReload}:{expense:FinanceExpense;onReload:()=>
       <DataRow title={expense.supplier} subtitle={`${expense.description} · ${money(expense.amount)}`} status={expense.evidence_confirmed?'Evidence confirmed':'Evidence pending'} wrapText={reflow} statusBelow={reflow}/>
       <Button mode="contained" icon="camera" loading={busy} disabled={busy} onPress={()=>void upload()}>Capture / add receipt</Button>
       <Button mode="outlined" contentStyle={{minHeight:44}} disabled={busy} onPress={()=>void attachFile()}>Attach PDF or image</Button>
-      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} wrapText={reflow} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
+      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} wrapText={reflow} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState icon={<ReceiptText />} title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
     </>
   </ParityPage>;
 }
@@ -553,11 +555,11 @@ function BasScreen() {
   const calculate=async()=>{const request=++worksheetGen.current;setBusy(true);setError('');try{const result=await finance.worksheet(start,end,basis);if(request===worksheetGen.current)setWorksheet(result);}catch(e){if(request===worksheetGen.current)setError(errorMessage(e));}finally{setBusy(false);}};
   return <ParityPage title="GST / BAS worksheet" subtitle="Estimate GST fields from supported ChemistTasker finance records." error={error}>
     <InfoNote title="Estimate only" tone="warning">DRAFT: Not a complete BAS. This worksheet is not a lodged BAS and may exclude legacy invoices or unsupported adjustments.</InfoNote>
-    <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for draft CSV export</Button>
-    <Field label="Start (YYYY-MM-DD)" value={start} onChangeText={v=>{setStart(v);invalidate();}}/><Field label="End (YYYY-MM-DD)" value={end} onChangeText={v=>{setEnd(v);invalidate();}}/><ChoiceChips value={basis} onChange={v=>{setBasis(v as any);invalidate();}} options={[{value:'cash',label:'Cash'},{value:'accrual',label:'Accrual'}]}/><Button mode="contained" loading={busy} onPress={()=>void calculate()}>Calculate worksheet</Button>
+    <GuardedDatePickerInput locale="en-AU" label="Start" value={dateFromIso(start)} onChange={date=>{if(date){setStart(isoDate(date));invalidate();}}} inputMode="start"/><GuardedDatePickerInput locale="en-AU" label="End" value={dateFromIso(end)} onChange={date=>{if(date){setEnd(isoDate(date));invalidate();}}} inputMode="start"/><ChoiceChips value={basis} onChange={v=>{setBasis(v as any);invalidate();}} options={[{value:'cash',label:'Cash'},{value:'accrual',label:'Accrual'}]}/><Button mode="contained" loading={busy} onPress={()=>void calculate()}>Calculate worksheet</Button>
     {worksheet?<><MetricGrid items={[{label:'G1',value:money(worksheet.G1)},{label:'1A',value:money(worksheet['1A'])},{label:'1B',value:money(worksheet['1B'])},{label:'Estimated GST net',value:money(worksheet.estimated_gst_net),tone:'primary'}]}/>
       <InfoNote title="Excluded legacy invoices">{String(worksheet.excluded_legacy_invoice_count||0)} legacy invoice(s) excluded. Review the warnings and evidence before any BAS lodgement.</InfoNote></>:null}
     {worksheet?.warnings?.length?<Section title="Warnings">{worksheet.warnings.map((w:string,i:number)=><DataRow key={i} title={w} status="Review"/>)}</Section>:null}
+    <Button mode="text" onPress={()=>router.push('/finance' as any)}>CSV exports</Button>
   </ParityPage>;
 }
 

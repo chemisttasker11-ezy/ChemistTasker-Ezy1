@@ -5,7 +5,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import registry from '@chemisttasker/shared-core/skills_registry.json';
 import { pharmacyServiceCodes, scriptVolumeBands, skillLabel, supportRoles, setSupportCount, workloadTagOptions, type SupportEntry } from '@chemisttasker/shared-core';
 import { SkillIcon } from '../../../components/SkillIcon';
-import { colors, themed } from '@/constants/tokens';
+import { colors } from '@/constants/tokens';
 
 const reg = registry as any;
 const wrap = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 };
@@ -54,7 +54,7 @@ export function ShiftContextFields({ workload, support, onWorkloadChange, onSupp
       return <Pressable key={tag.code} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={tag.label}
         onPress={() => onWorkloadChange(on ? workload.filter(code => code !== tag.code) : [...workload, tag.code])}
         style={[ctx.tile, on && ctx.tileOn]}>
-        <MaterialCommunityIcons name={(tag.icon_mobile || 'circle-outline') as any} size={22} color={themed('#008DDB', colors.tone.blue.fg)} accessible={false} />
+        <MaterialCommunityIcons name={(tag.icon_mobile || 'circle-outline') as any} size={22} color={colors.tone.blue.fg} accessible={false} />
         <View style={{ flex: 1 }}>
           <Text style={ctx.tileLabel}>{tag.label}</Text>
           <Text style={ctx.muted}>{tag.explainer}</Text>

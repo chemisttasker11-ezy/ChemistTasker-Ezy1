@@ -8,7 +8,8 @@ import { RootPageHeader } from '@/components/RootPageHeader';
 import { fetchMyConfirmedShifts } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { isWorkerPersona, resolveShiftSurface } from '@/roles/shared/shifts/shiftSurface';
-import { colors, radius, space } from '@/constants/tokens';
+import { colors, radius, space, touch } from '@/constants/tokens';
+import { formatTime, roleWord } from '@/roles/shared/dashboard/managerHomeLogic';
 import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type ConfirmedShiftDisplayRow } from '@/features/nextShift/nextShiftModel';
 import { unavailablePharmacyTimezone } from '@/features/nextShift/confirmedShiftTimezone';
 import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
@@ -182,19 +183,18 @@ function ScopedNextShifts({userId,session}:{userId?:number;session:number}) {
   const formatDate=(wall:string)=>new Date(wall.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-AU',{
    weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
   });
-  const formatTime=(wall:string)=>wall.slice(11,16);
+  const wallTime=(wall:string)=>formatTime(wall.slice(11,16));
   const dayStart=row.wallStart.slice(0,10),dayEnd=row.wallEnd.slice(0,10);
-  return formatDate(row.wallStart)+' · '+formatTime(row.wallStart)+'–'+
-   (dayEnd!==dayStart ? formatDate(row.wallEnd)+' ' : '')+formatTime(row.wallEnd);
+  return formatDate(row.wallStart)+' · '+wallTime(row.wallStart)+'–'+
+   (dayEnd!==dayStart ? formatDate(row.wallEnd)+' ' : '')+wallTime(row.wallEnd);
  };
  return <SafeAreaView edges={['left','right','bottom']} style={styles.page}>
   <RootPageHeader title="My next shifts" />
   <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>void load()}/>}>
-   <Text variant="headlineMedium" style={styles.title}>My next shifts</Text>
-   <Text style={styles.muted}>Confirmed dates only. Refresh against ChemistTasker before travelling.</Text>
+   <Text style={styles.muted}>Your confirmed shifts. Pull down to refresh before you head in.</Text>
    {cachedAt?<Text accessibilityRole="alert" style={offline?styles.warning:styles.muted}>
-     {loading ? 'Checking your confirmed shifts…' : offline ? (rows.length ? 'Last loaded shift details, not a live confirmation' : 'Last checked, not a live confirmation') : 'Live shift list refreshed'}
-     {loading ? null : <> · {new Date(cachedAt).toLocaleString('en-AU')}</>}
+     {loading ? 'Checking your confirmed shifts…' : offline ? (rows.length ? 'Last loaded shift details, not a live confirmation' : 'Last checked, not a live confirmation') : 'Updated'}
+     {loading ? null : <>{offline ? ' · ' : ' '}{new Date(cachedAt).toLocaleString('en-AU',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}).replace(',', '')}</>}
    </Text>:null}
    {loadIssue&&!loading?<Text accessibilityRole="alert" style={styles.warning}>{loadIssue}</Text>:null}
    {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
@@ -207,21 +207,21 @@ function ScopedNextShifts({userId,session}:{userId?:number;session:number}) {
    {[...upcoming,...withoutZone].map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
      <Card.Content style={styles.group}>
       {index===0&&row.timeZone!==null&&!offline&&!loading?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
-      <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {row.role}</Text>
+      <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {roleWord(row.role)}</Text>
       <Text>{dates(row)}</Text>
       <Text style={row.timeZone===null?styles.warning:styles.muted}>
        {row.timeZone===null
         ? row.unverifiedTimeZone ? `Booked time could not be verified in ${row.unverifiedTimeZone}` : unavailablePharmacyTimezone
-        : `Pharmacy time zone: ${row.timeZone}`}
+        : `${row.timeZone.split('/').pop()?.replaceAll('_', ' ')} time`}
       </Text>
       {row.timeZone===null?<Text style={styles.muted}>This is the booked local date and time. Calendar and attendance actions need a verified booking time.</Text>:null}
       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
       <View style={styles.actions}>
        {row.timeZone!==null && row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
-         <Button mode="outlined" icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
+         <Button style={index===0?styles.primaryAction:styles.action} contentStyle={styles.actionContent} mode={index===0?"contained":"outlined"} icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
        </Link> : null}
-       {row.timeZone!==null?<Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>:null}
-       {directionsUrl(row)?<Button mode="outlined" icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
+       {row.timeZone!==null?<Button style={styles.action} contentStyle={styles.actionContent} mode={index===0 && !(row.assignmentId && row.arrivalStampAvailable)?"contained":"outlined"} icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>:null}
+       {directionsUrl(row)?<Button style={styles.action} contentStyle={styles.actionContent} mode={index===0 && row.timeZone===null?"contained":"outlined"} icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
        {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}
       </View>
       {offline?<Text style={styles.warning}>Saved information may be outdated. Do not assume this shift is still booked until you reconnect.</Text>:null}
@@ -238,9 +238,10 @@ const styles=StyleSheet.create({
  page:{flex:1,backgroundColor:colors.pageBg},
  content:{padding:space.lg,gap:space.lg,paddingBottom:space['3xl']},
  card:{borderColor:colors.border,borderRadius:radius.card,backgroundColor:colors.surfaceBg},
- group:{gap:space.md},actions:{flexDirection:'row',flexWrap:'wrap',gap:space.sm},
+ group:{gap:space.md},actions:{flexDirection:'row',flexWrap:'wrap',gap:space.sm}, action:{flexGrow:1,flexBasis:140}, primaryAction:{flexBasis:"100%"}, actionContent:{minHeight:touch.min},
  title:{color:colors.textPrimary,fontWeight:'700'},
  muted:{color:colors.textSecondary,lineHeight:22},
  marker:{color:colors.primary,fontWeight:'700',letterSpacing:1,fontSize:12},
  warning:{color:colors.status.amber.fg,lineHeight:22}
 });
+

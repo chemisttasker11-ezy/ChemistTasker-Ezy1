@@ -101,7 +101,7 @@ test('a legitimate booking stays discoverable but unverified timing never become
 test('the worker home keeps a direct Confirmed route independent of the pending or time-sensitive hero', () => {
   const source = readFileSync(new URL('./WorkerHome.tsx', import.meta.url), 'utf8');
   assert.match(source, /bookedShiftOverview\(booked\.value, at, remainingWorkStartInstant\)/);
-  assert.match(source, /<WorkerNextAction step=\{step\} \/>[\s\S]*?bookedTimingUnavailable[\s\S]*?action="View confirmed shifts"[^\n]*section=confirmed/);
+  assert.match(source, /<WorkerNextAction step=\{step\}[^\n]*\/>[\s\S]*?bookedTimingUnavailable[\s\S]*?action="View confirmed shifts"[^\n]*section=confirmed/);
   assert.match(source, /payment: offers\.length > 0/);
 });
 
@@ -139,7 +139,7 @@ test('clock in opens two hours before the start and closes at the end; the Now c
   assert.equal(canClockIn(row, new Date(2026, 10, 4, 15, 0)), false);
   assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 30)), true);
   assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 0)), false);
-  assert.equal(startsIn(row.start, now), 'Starts in 2 h');
+  assert.equal(startsIn(row.start, now), 'Starts in 2h');
   assert.equal(startsIn(row.start, new Date(2026, 10, 4, 11, 0)), 'Starts in 30 min');
 });
 

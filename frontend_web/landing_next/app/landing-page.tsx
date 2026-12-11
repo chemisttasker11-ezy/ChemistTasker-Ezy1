@@ -215,7 +215,7 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
             </div>
             <figure className="hero-visual">
               <div className="photo-main"><Image src="/assets/pharmacist-priya.jpg" alt="Pharmacy professional in a bright community pharmacy" fill priority sizes="(max-width: 480px) 91vw, (max-width: 880px) 86vw, 44vw"/></div>
-              <div className="photo-small"><Image src="/assets/hero-pharmacy-assistant.webp" alt="Pharmacy assistant in a black uniform" fill sizes="(max-width: 480px) 39vw, (max-width: 880px) 35vw, 19vw"/></div>
+              <div className="photo-small"><Image src="/assets/hero-pharmacy-assistant.webp" alt="Pharmacy assistant in a navy uniform" fill sizes="(max-width: 480px) 39vw, (max-width: 880px) 35vw, 19vw"/></div>
               <figcaption className="photo-caption"><span className="tiny-dot" aria-hidden="true"/>People at the heart of pharmacy.</figcaption>
             </figure>
           </div>

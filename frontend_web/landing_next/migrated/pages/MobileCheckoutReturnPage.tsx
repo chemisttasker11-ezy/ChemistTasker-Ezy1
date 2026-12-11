@@ -44,7 +44,7 @@ export default function MobileCheckoutReturnPage() {
     <Container maxWidth="sm" sx={{ py: { xs: 5, md: 9 } }}>
       <Paper variant="outlined" sx={{ p: { xs: 3, md: 4.5 }, borderRadius: 4, boxShadow: '0 18px 48px rgba(6,18,58,.07)' }}>
         <Stack spacing={2.25}>
-          <Box sx={{ width: 54, height: 54, borderRadius: 3, display: 'grid', placeItems: 'center', bgcolor: '#EFE7FF', color: '#5222B8' }}>
+          <Box sx={{ width: 54, height: 54, borderRadius: 3, display: 'grid', placeItems: 'center', bgcolor: '#EFE7FF', color: '#421CAD' }}>
             <PhoneIphoneIcon />
           </Box>
           <Typography

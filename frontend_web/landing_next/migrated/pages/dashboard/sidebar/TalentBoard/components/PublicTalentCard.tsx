@@ -27,7 +27,7 @@ type PublicTalentCardProps = {
 
 const INK = "#06123A";
 const MUTED = "#445474";
-const PURPLE = "#5222B8";
+const PURPLE = "#421CAD";
 
 export default function PublicTalentCard({
   candidate,
@@ -174,7 +174,7 @@ export default function PublicTalentCard({
             sx={{
               mt: 2, minHeight: 46, fontSize: 13, borderRadius: "10px",
               bgcolor: PURPLE, color: "#FFFFFF", textTransform: "none", fontWeight: 800,
-              "&:hover": { bgcolor: "#40168F" },
+              "&:hover": { bgcolor: "#31018C" },
             }}
           >
             {primaryLabel}

@@ -301,7 +301,7 @@ const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 
 export function DashboardStatsOverview({ data }: { data: DashboardPayload | null }) {
   const cards = [
-    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: themed('#4F46E5', colors.accent) },
+    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: colors.accent },
     { label: 'This Month', value: toNumber(data?.upcoming_stats?.month), icon: 'calendar-range', color: themed('#DB2777', colors.tone.magenta.fg) },
     { label: 'Confirmed Shifts', value: toNumber(data?.shift_summary?.confirmed_count), icon: 'calendar-check', color: themed('#059669', colors.status.green.fg) },
   ];

@@ -546,6 +546,8 @@ test('owner and organization render only the current pharmacy snapshot before ef
       }) },
       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
       './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
+      'react-native': { ...native, Text: 'Text', View: 'View' },
+      '@/constants/tokens': tokens,
       '@/roles/shared/dashboard/ManagerHome': {
         NextStepCard: 'NextStepCard', attendanceStep: (queue) => ({ key: 'attendance', count: queue.count }),
         namesLine: (names) => names.join(', '), orgCapabilities: () => fullAccess,

@@ -55,7 +55,7 @@ function panel(native) {
     '@mui/material': new Proxy({}, { get: (_, key) => key }),
     'react-native': { View: 'View' }, 'expo-router': { useIsFocused: () => focused },
     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) },
-    'react-native-paper': { Button: 'Button', Text: 'Text', Checkbox: { Item: 'Checkbox.Item' } },
+    'react-native-paper': { Button: 'Button', Text: 'Text', Checkbox: { Item: 'Checkbox.Item' }, List: { Item: 'List.Item', Icon: 'List.Icon' } },
     '@chemisttasker/shared-core': core,
     '@/features/explore/webLinks': { openWebPage: path => { links.push(path); return Promise.resolve(); } },
   }, globals, true);
@@ -82,7 +82,7 @@ for (const native of [false, true]) {
     assert.equal(p.record(tree).disabled, true);
     p.act(p.record(tree)); assert.equal(p.saves.length, 0);
     if (native) {
-      p.act(nodes(tree, 'Button').find(row => row.children === 'Terms of Service'));
+      p.act(nodes(tree, 'List.Item').find(row => row.title === 'Terms of Service'));
       assert.deepEqual(p.links, ['/terms-of-service?version=2026.1']);
     } else assert.equal(nodes(tree, 'Link')[0].href, '/terms-of-service?version=2026.1');
     p.consent(tree); tree = p.render();
@@ -260,7 +260,7 @@ test('Expo removes old consent and document status on blur and reloads only on r
   p.loads[1].resolve(pendingStatus('2028.2')); await tick();
   const current = p.render();
   assert.equal(p.record(current).disabled, true);
-  p.act(nodes(current, 'Button').find(row => row.children === 'Privacy Policy'));
+  p.act(nodes(current, 'List.Item').find(row => row.title === 'Privacy Policy'));
   assert.deepEqual(p.links, ['/privacy-policy?version=2028.2']);
   p.unmount();
 });
@@ -293,12 +293,12 @@ test('the actual Expo More account entry navigates to settings without writing a
   const legal = load('frontend_mobile/components/LegalAgreementsPanel.tsx', hookImports, {AbortController}, true);
   const { MoreScreen } = load('frontend_mobile/components/shell/MoreScreen.tsx', {
     ...hookImports, 'lucide-react-native': generic, '@/components/ui': generic,
-    expo: { reloadAppAsync: async () => {} },
+    expo: { reloadAppAsync: async () => {} }, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }, './ShellTabBar': { HERO_BAR: 0 },
     '@/components/ParityToolsCard': { usePlatformTools: () => [] },
     '@/config/api': { chemistTaskerApi: { contentManagement: { getMe: async () => ({}) } } },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 1, role: 'OWNER' } }) },
     '@/components/LegalAgreementsPanel': legal,
-    '@/constants/tokens': { colorScheme: 'light', saveColorScheme() {}, colors: { status: { red: {} } }, font: { inter: {} }, radius: {}, space: {}, type: { bodyLarge: {} } },
+    '@/constants/tokens': { colorScheme: 'light', saveColorScheme() {}, colors: { status: { red: {} } }, font: { inter: {}, outfit: {} }, radius: {}, space: {}, type: { bodyLarge: {}, headlineMedium: {}, titleMedium: {}, bodyMedium: {}, labelLarge: {} } },
     './ShellContext': { useShell: () => ({ more: [], account: [], navigate: path => routes.push(path) }) },
   }, {}, true);
   const first = await h.settle(MoreScreen);

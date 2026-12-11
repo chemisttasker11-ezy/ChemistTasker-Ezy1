@@ -28,7 +28,7 @@ test('the Expo sidebar offers local actions to clear search and return to all co
   nodes = await scheduler.settle(root);
   assert.deepEqual(visits, ['']);
   assert.ok(nodes.some(node => node.type === 'ChatListItem' && node.props.room.id === 11));
-  nodes.find(node => node.type === 'Pill' && node.props.label === 'DMs').props.onPress();
+  nodes.find(node => node.type === 'Pill' && node.props.label === 'Direct').props.onPress();
   nodes = await scheduler.settle(root);
   assert.ok(!nodes.some(node => node.type === 'ChatListItem'));
   button(nodes, 'Button', 'Show all conversations').props.onPress();

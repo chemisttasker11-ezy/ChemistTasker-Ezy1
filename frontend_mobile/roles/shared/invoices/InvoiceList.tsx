@@ -268,7 +268,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
         <Card.Content style={styles.cardContent}>
           <View style={styles.row}>
             <View style={styles.iconBox}>
-              <IconButton icon="file-document-outline" size={22} iconColor={themed('#4F46E5', colors.accent)} />
+              <IconButton icon="file-document-outline" size={22} iconColor={colors.accent} />
             </View>
             <View style={{ flex: 1 }}>
               <Text variant="titleMedium" style={styles.title}>
@@ -413,7 +413,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
         </View>
 
       </View>
-            {loading && !refreshing ? <View style={styles.loader}><ActivityIndicator size="large" color={themed('#4F46E5', colors.accent)} /></View> : null}
+            {loading && !refreshing ? <View style={styles.loader}><ActivityIndicator size="large" color={colors.accent} /></View> : null}
             {loadError ? <Card style={styles.errorCard}>
               <Card.Content style={{ gap: space.sm }}>
                 <Text accessibilityRole="alert" variant="titleSmall" style={{ color: colors.status.red.fg }}>
@@ -436,7 +436,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
             /> : null}
           </View>}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={themed('#4F46E5', colors.accent)} />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
           }
           onEndReachedThreshold={0.4}
           onEndReached={() => {

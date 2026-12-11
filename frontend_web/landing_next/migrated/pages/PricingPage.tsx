@@ -1,6 +1,7 @@
 import { LOCUM_STANDARD_BOOKING_FEE_TEXT, LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT } from '@chemisttasker/shared-core';
 import React, { useEffect } from 'react';
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -50,7 +51,8 @@ function FeatureRow({ children, emphasis = false }: FeatureRowProps) {
 
 export default function PricingPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isLoading, sessionError } = useAuth();
+  const accountChecked = !isLoading && !sessionError;
 
   useEffect(() => {
     const title = 'Pricing | ChemistTasker';
@@ -75,7 +77,7 @@ export default function PricingPage() {
 
   return (
     <AuthLayout title="Pricing" maxWidth={false} noCard showTitle={false}>
-      <Box sx={{ pb: { xs: 4, md: 8 } }}>
+      <Box sx={{ pb: { xs: 4, md: 8 }, overflowWrap: 'anywhere' }}>
         <Container maxWidth="lg">
           <Stack spacing={2} alignItems="center" textAlign="center" sx={{ maxWidth: 760, mx: 'auto', mb: { xs: 4, md: 6 } }}>
             <Chip label="Simple choices" />
@@ -86,6 +88,14 @@ export default function PricingPage() {
               Start without a monthly subscription, reduce public shift fulfillment fees with an owner subscription, or talk to us about an organisation rollout. Pharmacy staff use ChemistTasker for free.
             </Typography>
           </Stack>
+
+          {sessionError && (
+            <Alert severity="warning" sx={{ mb: 3 }} action={
+              <Button color="inherit" onClick={() => window.location.reload()} sx={{ whiteSpace: "nowrap", minHeight: 44 }}>Reconnect</Button>
+            }>
+              We couldn’t check your account.
+            </Alert>
+          )}
 
           <Grid container spacing={2.5} alignItems="stretch">
             <Grid size={{ xs: 12, md: 4 }}>
@@ -112,23 +122,23 @@ export default function PricingPage() {
                     <FeatureRow>Internal staff-only recruitment is free. An unsuccessful external recruitment search is not automatically refundable.</FeatureRow>
                   </Stack>
 
-                  <Button
+                  {accountChecked && <Button
                     fullWidth
                     variant="outlined"
                     sx={{ mt: 3 }}
                     onClick={() => navigate(user ? '/dashboard' : PAGE_ROUTES.register)}
                   >
                     {user ? 'Open my dashboard' : 'Get started'}
-                  </Button>
+                  </Button>}
                 </CardContent>
               </Card>
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card sx={{ height: '100%', border: '2px solid #5222B8', position: 'relative', overflow: 'visible' }}>
+              <Card sx={{ height: '100%', border: '2px solid #421CAD', position: 'relative', overflow: 'visible' }}>
                 <Chip
                   label="Best for active pharmacies"
-                  sx={{ position: 'absolute', top: -15, left: 24, bgcolor: '#5222B8', color: '#fff' }}
+                  sx={{ position: 'absolute', top: -15, left: 24, bgcolor: '#421CAD', color: '#fff' }}
                 />
                 <CardContent sx={{ p: { xs: 3, md: 4 }, pt: { xs: 4.25, md: 4.5 }, height: '100%', display: 'flex', flexDirection: 'column' }}>
                   <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
@@ -136,7 +146,7 @@ export default function PricingPage() {
                       <Typography variant="h4" color="primary.main">Owner subscription</Typography>
                       <Typography color="text.secondary" sx={{ mt: .75 }}>Lower public shift fulfillment fees.</Typography>
                     </Box>
-                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#EFE7FF', color: '#5222B8', display: 'grid', placeItems: 'center' }}>
+                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#EFE7FF', color: '#421CAD', display: 'grid', placeItems: 'center' }}>
                       <SavingsOutlinedIcon />
                     </Box>
                   </Stack>
@@ -156,9 +166,9 @@ export default function PricingPage() {
                     </Typography>
                   </Stack>
 
-                  <Button fullWidth variant="contained" sx={{ mt: 3 }} onClick={handleOwnerSubscribe}>
+                  {accountChecked && <Button fullWidth variant="contained" sx={{ mt: 3 }} onClick={handleOwnerSubscribe}>
                     {user?.role === 'OWNER' ? 'Manage subscription' : 'Subscribe & save'}
-                  </Button>
+                  </Button>}
                 </CardContent>
               </Card>
             </Grid>
@@ -171,7 +181,7 @@ export default function PricingPage() {
                       <Typography variant="h4">Organisation</Typography>
                       <Typography color="text.secondary" sx={{ mt: .75 }}>For multi-pharmacy operating models.</Typography>
                     </Box>
-                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#FDE7F5', color: '#D600C8', display: 'grid', placeItems: 'center' }}>
+                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#FDE7F5', color: '#CD06BA', display: 'grid', placeItems: 'center' }}>
                       <GroupsIcon />
                     </Box>
                   </Stack>
@@ -203,8 +213,8 @@ export default function PricingPage() {
             <Grid container spacing={2} sx={{ mt: 1.5 }}>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,.09)', border: '1px solid rgba(255,255,255,.14)' }}>
-                  <Typography sx={{ fontSize: 38, fontWeight: 900 }}>20%</Typography>
-                  <Typography sx={{ fontWeight: 800, mt: .5 }}>Within 24 hours</Typography>
+                  <Typography sx={{ color: '#fff', fontSize: 38, fontWeight: 900 }}>20%</Typography>
+                  <Typography sx={{ color: '#fff', fontWeight: 800, mt: .5 }}>Within 24 hours</Typography>
                   <Typography sx={{ color: 'rgba(255,255,255,.72)', fontSize: 13, mt: .75, lineHeight: 1.6 }}>
                     Of the total shift wage if cancelled within 24 hours of the shift start time.
                   </Typography>
@@ -212,8 +222,8 @@ export default function PricingPage() {
               </Grid>
               <Grid size={{ xs: 12, sm: 6 }}>
                 <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,.09)', border: '1px solid rgba(255,255,255,.14)' }}>
-                  <Typography sx={{ fontSize: 38, fontWeight: 900 }}>10%</Typography>
-                  <Typography sx={{ fontWeight: 800, mt: .5 }}>Between 24 and 72 hours</Typography>
+                  <Typography sx={{ color: '#fff', fontSize: 38, fontWeight: 900 }}>10%</Typography>
+                  <Typography sx={{ color: '#fff', fontWeight: 800, mt: .5 }}>Between 24 and 72 hours</Typography>
                   <Typography sx={{ color: 'rgba(255,255,255,.72)', fontSize: 13, mt: .75, lineHeight: 1.6 }}>
                     Of the total shift wage if cancelled between 24 and 72 hours of the shift start time.
                   </Typography>

@@ -1,5 +1,6 @@
 /// <reference types="@types/google.maps" />
 
+import { BRAND_COLORS } from '../../../constants/brandTheme';
 import { PharmacyProfileFields } from '../../../../shared/PharmacyProfileFields';
 import PharmacySoftwareFields from './PharmacySoftwareFields';
 import { ProprietorFields, ProprietorVerification } from '../../../features/pharmacies/ProprietorVerification';
@@ -644,7 +645,7 @@ function PharmacyPageContent({
               "& .MuiTab-iconWrapper": {
                 mb: "0 !important",
                 mr: 0.9,
-                color: "#5222B8",
+                color: BRAND_COLORS.purple,
               },
               "&.Mui-selected": {
                 color: "#3C18A8",
@@ -1068,7 +1069,7 @@ function PharmacyPageContent({
             <Typography
               variant="caption"
               sx={{
-                color: "#5222B8",
+                color: BRAND_COLORS.purple,
                 fontWeight: 900,
                 textTransform: "uppercase",
                 letterSpacing: ".08em",

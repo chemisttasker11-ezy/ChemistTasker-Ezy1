@@ -40,6 +40,7 @@ import { PublishedRosterNotice } from '@/features/parity/PublishedRosterNotice';
 import { PharmacyUnavailability } from '@/features/workforce/PharmacyUnavailability';
 import { TeamCover } from '@/features/workforce/TeamCover';
 import { ownRosterAssignments } from '@/roles/shared/dashboard/workerHomeLogic';
+import { roleWord, timeRange } from '@/roles/shared/dashboard/managerHomeLogic';
 import { colors, themed } from '@/constants/tokens';
 
 const addDays = (value: string, days: number) => {
@@ -595,6 +596,7 @@ function MyRosterScreenInner({
               inputMode="start"
               disabled={busy}
             />
+            <Text>{dateFromIso(weekStart)?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
           </Section>
         </View>
       ) : null}
@@ -618,16 +620,16 @@ function MyRosterScreenInner({
           <PublishedRosterNotice />
           {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
           <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
-          <TeamCover pharmacyId={pharmacyId} />
         </>
       ) : null}
 
+      {pharmacyId && showWeek && rosterLoad !== 'ready' ? <TeamCover pharmacyId={pharmacyId} /> : null}
       {showWeek && rosterLoad === 'ready' ? <>
 
-      <MetricGrid items={[
+      <MetricGrid reflowText minItemWidth={140} items={[
         { label: 'Assigned', value: assignments.length },
-        { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'success' },
-        { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'success' },
+        { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'primary' },
+        { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'primary' },
       ]} />
 
       <Section title="My assigned shifts">
@@ -638,8 +640,8 @@ function MyRosterScreenInner({
           return (
             <View key={row.id ?? index} style={{ gap: 8 }}>
               <DataRow
-                title={replaceUnderscore(assignmentRole(row))}
-                subtitle={`${assignmentDate(row)} · ${assignmentStart(row)}–${assignmentEnd(row)}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
+                title={roleWord(assignmentRole(row))}
+                subtitle={`${dateFromIso(assignmentDate(row))?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) ?? assignmentDate(row)} · ${timeRange(assignmentStart(row), assignmentEnd(row)).replace('-', '–')}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
 
                 status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover · retained history') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
               />
@@ -655,6 +657,8 @@ function MyRosterScreenInner({
           );
         }) : <EmptyState title="No assigned shifts" body="You have no assigned roster shifts at this pharmacy for the selected week." />}
       </Section>
+
+      <TeamCover pharmacyId={pharmacyId!} />
 
       <Section title="Open roster slots" description="Claim an unassigned slot at this pharmacy without leaving the roster context.">
         {openShifts.length ? openShifts.flatMap((shift) =>

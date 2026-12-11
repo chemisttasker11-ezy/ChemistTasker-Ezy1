@@ -30,6 +30,22 @@ const pages={
  "onboarding/RefereeRejectPage": dynamic(() => import("@/migrated/pages/onboarding/RefereeRejectPage"), {ssr:false,loading:Loading}),
  "Contact": dynamic(() => import("@/migrated/pages/Contact"), {ssr:false,loading:Loading})
 };
-function Ready({children}:{children:React.ReactNode}){const {isLoading}=useAuth();return isLoading?<Loading/>:<>{children}</>;}
+function Ready({children}:{children:React.ReactNode}) {
+  const { isLoading, sessionError } = useAuth();
+  if (sessionError) return <div role="alert" style={{padding:24}}><p>{sessionError}</p><button onClick={()=>window.location.reload()}>Reconnect</button></div>;
+  return isLoading ? <Loading/> : <>{children}</>;
+}
 initSharedCoreApi();
-export default function PublicRuntime({page}:{page:string}) { const Component=pages[page as keyof typeof pages]; return <ThemeProvider theme={publicTheme}><AuthProvider><ToastProvider><Ready><Component/></Ready></ToastProvider></AuthProvider></ThemeProvider>; }
+export default function PublicRuntime({page, continueSignup = false}:{page:string; continueSignup?:boolean}) {
+  const Component = pages[page as keyof typeof pages];
+  const showDuringAccountCheck = ['PricingPage', 'OrganizationPricingPage', 'Contact'].includes(page) || (page === 'register' && continueSignup);
+  return (
+    <ThemeProvider theme={publicTheme}>
+      <AuthProvider>
+        <ToastProvider>
+          {showDuringAccountCheck ? <Component/> : <Ready><Component/></Ready>}
+        </ToastProvider>
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}

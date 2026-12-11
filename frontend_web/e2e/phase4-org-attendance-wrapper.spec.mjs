@@ -74,7 +74,7 @@ for (const { width, theme, font } of [
 
     await expect(heading).toBeVisible();
     await expect(queue).toBeVisible();
-    if (width === 1440) await expect(page.getByRole('navigation', { name: 'Dashboard pages' }).getByRole('button', { name: 'Attendance Approvals', exact: true })).toBeVisible();
+    if (width === 1440) await expect(page.getByRole('navigation', { name: 'Dashboard pages' }).getByRole('button', { name: 'Attendance approvals', exact: true })).toBeVisible();
     await expect(pharmacy).toContainText(sydney.name);
     await expect(article.getByRole('heading', { name: row.worker_name, level: 3 })).toBeVisible();
     await expect(article.getByText('Ready to review')).toBeVisible();

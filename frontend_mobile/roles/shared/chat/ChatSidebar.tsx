@@ -116,14 +116,14 @@ export default function ChatSidebar({
       <View style={styles.headerRow}>
         <Text variant="titleMedium" style={{ fontWeight: '700', flex: 1 }}>Messages</Text>
         {notificationControl}
-        {canCreate ? (
+        {canCreate && !canStartDm ? (
           <Menu
             visible={createMenu}
             onDismiss={() => setCreateMenu(false)}
             anchor={<IconButton icon="plus" onPress={() => setCreateMenu(true)} />}
           >
-            <Menu.Item onPress={() => { setCreateMenu(false); onNewChat(); }} title="New Chat" />
-            <Menu.Item onPress={() => { setCreateMenu(false); onNewGroup(); }} title="New Group" />
+            <Menu.Item onPress={() => { setCreateMenu(false); onNewChat(); }} title="New chat" />
+            <Menu.Item onPress={() => { setCreateMenu(false); onNewGroup(); }} title="New group" />
           </Menu>
         ) : null}
       </View>
@@ -137,11 +137,11 @@ export default function ChatSidebar({
       {canStartDm ? (
         <View style={styles.actions}>
           <Button mode="contained" onPress={onNewChat} style={styles.button}>
-            New Chat
+            New chat
           </Button>
           {canCreate && (
             <Button mode="outlined" onPress={onNewGroup} style={styles.button}>
-              New Group
+              New group
             </Button>
           )}
         </View>
@@ -150,7 +150,7 @@ export default function ChatSidebar({
       <View style={styles.filters}>
         <Pill label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
         <Pill label="Groups" selected={filter === 'group'} onPress={() => setFilter('group')} />
-        <Pill label="DMs" selected={filter === 'dm'} onPress={() => setFilter('dm')} />
+        <Pill label="Direct" selected={filter === 'dm'} onPress={() => setFilter('dm')} />
         <Pill label="Shifts" selected={filter === 'shift'} onPress={() => setFilter('shift')} />
       </View>
 
@@ -160,7 +160,7 @@ export default function ChatSidebar({
           <Text style={[styles.teamHint, { color: theme.colors.onSurfaceVariant }]}>Open your pharmacy’s shared team conversation</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teamChips}>
             {pharmacyTeams.map(pharmacy => (
-              <Pill key={pharmacy.id} icon={<Users />} disabled={openingPharmacyId != null} onPress={() => onOpenPharmacyTeam?.(pharmacy.id)} accessibilityLabel={`Open ${pharmacy.name} team chat`}
+              <Pill key={pharmacy.id} style={{ maxWidth: undefined }} icon={<Users />} disabled={openingPharmacyId != null} onPress={() => onOpenPharmacyTeam?.(pharmacy.id)} accessibilityLabel={`Open ${pharmacy.name} team chat`}
                 label={openingPharmacyId === pharmacy.id ? 'Opening…' : pharmacy.name} />
             ))}
           </ScrollView>
@@ -232,7 +232,7 @@ export default function ChatSidebar({
 
           {(filter === 'all' || filter === 'dm') && grouped.dmChats.length > 0 && (
             <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>DMs</Text>
+              <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>Direct</Text>
               {grouped.dmChats.map((item) => (
                 <ChatListItem
                   key={`dm-${item.id}`}
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
   },
   teamSection: { paddingVertical: 12, gap: 8 },
   teamHint: { fontSize: 12 },
-  teamChips: { gap: 8, paddingVertical: 4 },
+  teamChips: { gap: 8, paddingVertical: 4, paddingRight: 16 },
   section: { paddingVertical: 6 },
   sectionTitle: { fontWeight: '700' },
 });

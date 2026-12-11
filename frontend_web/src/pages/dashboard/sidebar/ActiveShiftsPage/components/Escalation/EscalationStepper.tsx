@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../../../../../constants/brandTheme';
 import React from 'react';
 import { Box, Button, ButtonBase, CircularProgress, Stack, Typography } from '@mui/material';
 import { ArrowRight, Lock, TrendingUp } from 'lucide-react';
@@ -270,7 +271,7 @@ export const EscalationStepper: React.FC<EscalationStepperProps> = ({
                             }}
                         >
                             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0, flex: '1 1 320px' }}>
-                                <Box sx={{ width: 44, height: 44, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#FFFFFF', flexShrink: 0, background: 'linear-gradient(135deg, #A3008F 0%, #5222B8 100%)', '& svg': { width: 20, height: 20 } }}>
+                                <Box sx={{ width: 44, height: 44, borderRadius: '50%', display: 'grid', placeItems: 'center', color: '#FFFFFF', flexShrink: 0, background: `linear-gradient(135deg, #A3008F 0%, ${BRAND_COLORS.purple} 100%)`, '& svg': { width: 20, height: 20 } }}>
                                     {loading ? <CircularProgress size={20} color="inherit" /> : <TrendingUp />}
                                 </Box>
                                 <Box sx={{ minWidth: 0 }}>

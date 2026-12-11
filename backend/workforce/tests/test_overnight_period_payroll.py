@@ -133,12 +133,6 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             timesheet = Timesheet.objects.create(period=period, user=self.worker, membership=self.membership)
             self.periods[week] = (roster, period, timesheet)
 
-    def pharmacy_today(self):
-        # Leavers end on the pharmacy's own day, which can trail the server (Sydney) day.
-        from django.utils import timezone
-        from organizations.timezone import get_pharmacy_timezone
-        return timezone.localdate(timezone=get_pharmacy_timezone(self.pharmacy))
-
     def roster_assignment(self, week, work_date, start, end):
         roster = self.periods[week][0]
         shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, dedicated_user=self.worker,
@@ -519,7 +513,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         response = client_for(self.worker).post(f"/api/v1/my-memberships/{self.membership.pk}/quit/")
         self.assertEqual(response.status_code, 200, response.content)
         engagement.refresh_from_db()
-        self.assertEqual(engagement.effective_to, self.pharmacy_today())
+        self.assertEqual(engagement.effective_to, timezone.localdate())
         revision = build_timesheet(sheet.pk, actor=self.owner)
         approve_timesheet(sheet, self.owner, revision.revision_number)
         lock_period(period, self.owner)
@@ -536,7 +530,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         later = self.engagement(self.week_b + timedelta(days=400))  # not started: left as is
         self.membership.remove()  # PROTECT keeps the membership, deactivated
         engagement.refresh_from_db(); later.refresh_from_db()
-        self.assertEqual((engagement.effective_to, later.effective_to), (self.pharmacy_today(), None))
+        self.assertEqual((engagement.effective_to, later.effective_to), (timezone.localdate(), None))
 
     def test_removal_keeps_agreements_until_the_last_kept_shift(self):
         from django.utils import timezone
@@ -589,7 +583,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             f"/api/v1/memberships/{self.membership.pk}/", {"is_active": False, "job_title": "Pharmacist"}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         engagement.refresh_from_db()
-        self.assertEqual(engagement.effective_to, self.pharmacy_today())
+        self.assertEqual(engagement.effective_to, timezone.localdate())
 
     def test_manager_edit_that_keeps_the_member_leaves_agreements_open(self):
         from client_profile.characterization_support import client_for

@@ -26,8 +26,8 @@ test('intentional Expo redesign keeps canonical brand and persona color contract
   const light = tokens.slice(tokens.indexOf('\n  light: {'), tokens.indexOf('\n  dark: {'));
   assert.ok(light.length > 0, 'Missing the tokens.light block');
   const approvedAccents = {
-    owner: '#4F46E5', pharmacist: '#0EA5E9', otherStaff: '#22C55E',
-    explorer: '#F97316', organization: '#0369A1', admin: '#6366F1',
+    owner: '#421CAD', pharmacist: '#028DE0', otherStaff: '#068291',
+    explorer: '#CD06BA', organization: '#021F4C', admin: '#421CAD',
   };
   for (const [persona, accent] of Object.entries(approvedAccents)) {
     const tokenLine = new RegExp(`${persona}: \\{[^\\n]*accentFill: '${accent}'`);
@@ -35,8 +35,8 @@ test('intentional Expo redesign keeps canonical brand and persona color contract
     const themeRef = new RegExp(`accent: colors\\.persona\\.${persona}\\.accentFill`);
     assert.match(theme, themeRef, `Theme must consume the ${persona} token`);
   }
-  assert.match(light, /brandNavy: '#06214A'/);
-  assert.match(light, /primary: '#5222B8'/);
+  assert.match(light, /brandNavy: '#021F4C'/);
+  assert.match(light, /primary: '#421CAD'/);
   assert.match(tokens, /export const colors = isDark \? tokens\.dark : tokens\.light;/, 'colors must be the scheme-selected palette');
   assert.match(theme, /import \{[^}]*\bcolors\b[^}]*\} from '\.\/tokens'/);
   assert.match(theme, /navy: colors\.brandNavy/);

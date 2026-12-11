@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../../constants/brandTheme";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
@@ -565,7 +566,7 @@ export default function WorkerAttendancePage() {
                   <Box sx={{ minWidth: 0 }}>
                     <Typography component="h2" sx={cardTitleSx}>Clock-in status</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                      {isClockedIn ? `At ${statusInfo?.pharmacy_name || "your pharmacy"}` : "No shift open"}
+                      {isClockedIn ? `At ${statusInfo?.pharmacy_name || "your pharmacy"}` : "No active clock-in"}
                     </Typography>
                   </Box>
                 </Stack>
@@ -1010,7 +1011,7 @@ export default function WorkerAttendancePage() {
                   Have a pending invite? Check your{" "}
                   <a
                     href="/dashboard/admin-invitations"
-                    style={{ color: "var(--ct-primary, #00bdd2)", fontWeight: 600, textDecoration: "underline" }}
+                    style={{ color: `var(--ct-primary, ${BRAND_COLORS.cyan})`, fontWeight: 600, textDecoration: "underline" }}
                   >
                     invitations
                   </a>{" "}

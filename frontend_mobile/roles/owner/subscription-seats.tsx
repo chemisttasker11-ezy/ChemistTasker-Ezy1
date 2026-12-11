@@ -216,15 +216,17 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
           </Card>
         </>}
 
-        {available && <Button mode="text" contentStyle={styles.action} onPress={() => {
+        {available && <Button mode="outlined" contentStyle={styles.action} onPress={() => {
           if (activeRead.current?.scope !== scope) void loadSubscription();
         }}>Refresh status</Button>}
+        <Text variant="titleMedium">Locum booking fees</Text>
         <Card style={styles.card}>
           <Card.Content style={styles.group}>
-            <Text variant="titleMedium">Locum booking fees</Text>
             <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}</Text>
             <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_BOOKING_HISTORY_TEXT}</Text>
-            <Text variant="bodySmall" style={styles.sectionCopy}>Permanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.</Text>
+            <View style={styles.feeRow}><Text style={{ flex: 1 }}>Permanent recruitment, eligible subscription</Text><Text>AUD $40</Text></View>
+            <View style={styles.feeRow}><Text style={{ flex: 1 }}>Permanent recruitment, standard</Text><Text>AUD $80</Text></View>
+            <Text variant="bodySmall" style={styles.sectionCopy}>Upfront per advertised vacancy. Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.</Text>
           </Card.Content>
         </Card>
       </ScrollView>
@@ -243,6 +245,7 @@ const styles = StyleSheet.create({
   loadingText: { marginTop: space.md, color: colors.textSecondary },
   card: { borderRadius: radius.card, backgroundColor: colors.surfaceBg },
   group: { gap: space.sm },
+  feeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
   sectionCopy: { color: colors.textSecondary },
   action: { minHeight: touch.min },
   summary: { borderRadius: radius.card, padding: space.lg, backgroundColor: colors.surfaceBg, elevation: 0 },

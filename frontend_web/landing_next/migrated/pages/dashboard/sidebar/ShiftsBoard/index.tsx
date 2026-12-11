@@ -687,7 +687,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
               sx={{ width: { xs: '100%', sm: 315 }, maxWidth: '100%', '& .MuiOutlinedInput-root': { minHeight: 48, bgcolor: '#FFFFFF' }, '& input::placeholder': { color: 'var(--public-muted)', opacity: 1 } }}
               InputProps={{ startAdornment: <InputAdornment position='start'><SearchIcon sx={{ color: '#52617C' }} /></InputAdornment> }}
             />
-            <Button variant='outlined' startIcon={<TuneIcon />} onClick={() => setIsSidebarOpen(true)} sx={{ display: isMobile ? 'inline-flex' : 'none', minHeight: 48, fontWeight: 800, textTransform: 'none', color: '#5222B8', borderColor: '#C8B8E5', flexShrink: 0 }}>
+            <Button variant='outlined' startIcon={<TuneIcon />} onClick={() => setIsSidebarOpen(true)} sx={{ display: isMobile ? 'inline-flex' : 'none', minHeight: 48, fontWeight: 800, textTransform: 'none', color: '#421CAD', borderColor: '#C8B8E5', flexShrink: 0 }}>
               Filters{activeFilterCount > 0 ? ' (' + activeFilterCount + ')' : ''}
             </Button>
           </Stack>}
@@ -874,7 +874,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             </Box>
             <Divider />
             {sidebarContent}
-            {publicPresentation && <Box sx={{ px: 2.5, py: 1.75, borderTop: '1px solid #E3EAF2' }}><Button variant='contained' fullWidth onClick={() => setIsSidebarOpen(false)} sx={{ minHeight: 46, textTransform: 'none', bgcolor: '#5222B8', '&:hover': { bgcolor: '#40168F' } }}>Show results</Button></Box>}
+            {publicPresentation && <Box sx={{ px: 2.5, py: 1.75, borderTop: '1px solid #E3EAF2' }}><Button variant='contained' fullWidth onClick={() => setIsSidebarOpen(false)} sx={{ minHeight: 46, textTransform: 'none', bgcolor: '#421CAD', '&:hover': { bgcolor: '#31018C' } }}>Show results</Button></Box>}
           </Box>
         </Drawer>
       )}
