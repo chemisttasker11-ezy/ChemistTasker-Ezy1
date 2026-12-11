@@ -293,6 +293,8 @@ test('the actual Expo More account entry navigates to settings without writing a
   const legal = load('frontend_mobile/components/LegalAgreementsPanel.tsx', hookImports, {AbortController}, true);
   const { MoreScreen } = load('frontend_mobile/components/shell/MoreScreen.tsx', {
     ...hookImports, 'lucide-react-native': generic, '@/components/ui': generic,
+    '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot',
+      ...load('frontend_mobile/components/ui/destinationSpots.generated.ts', {}, {}, true) },
     expo: { reloadAppAsync: async () => {} }, 'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }, './ShellTabBar': { HERO_BAR: 0 },
     '@/components/ParityToolsCard': { usePlatformTools: () => [] },
     '@/config/api': { chemistTaskerApi: { contentManagement: { getMe: async () => ({}) } } },

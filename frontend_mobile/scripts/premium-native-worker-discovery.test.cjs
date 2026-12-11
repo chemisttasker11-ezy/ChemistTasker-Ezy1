@@ -23,6 +23,7 @@ function fixture(role = 'PHARMACIST') {
     'react-native-paper': { Button: 'PaperButton' },
     'expo-router': { useRouter: () => ({ push: route => routes.push(route) }) },
     '@/constants/tokens': design,
+    '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
     '@chemisttasker/shared-core': {
       attendance: { getWorkerStatus: async () => ({ has_active_session: false }) },
@@ -48,13 +49,16 @@ function fixture(role = 'PHARMACIST') {
     },
     './managerHomeLogic': { slotStart: () => null, roleWord: v => v ?? '', plural: (n, name) => `${n} ${name}` },
     './workerHomeLogic': {
+      workerMatchSurface: load('roles/shared/dashboard/workerHomeLogic.ts', {
+        './managerHomeLogic': load('roles/shared/dashboard/managerHomeLogic.ts', {}),
+      }).workerMatchSurface,
       isoDay: at => at.toISOString().slice(0, 10), bookedShiftOverview: () => ({ rows: [], timingUnavailable: false }),
       workerStep: ({ platform }) => platform ? 'publish' : 'availability',
       ownRosterAssignments: () => [], rosterShifts: () => [], myRequests: () => [],
     },
   }).default;
   const render = () => engine.settle(() => jsx(WorkerHome, { role }));
-  const card = nodes => nodes.find(n => n.type === 'SectionCard' && n.props.title === 'Shifts for you');
+  const card = (nodes, title = 'Shifts for you') => nodes.find(n => n.type === 'SectionCard' && n.props.title === title);
   return { routes, state, render, card };
 }
 
@@ -80,14 +84,15 @@ test('worker Home separates loading and unavailable recommendations from a verif
   h.state.failure = true;
   const failed = h.card(await h.render());
   assert.equal(failed.props.action, undefined);
-  assert.equal(failed.props.children.props.text, 'Recommendations could not load.');
-  assert.equal(failed.props.children.props.action, 'Try again');
+  assert.equal(failed.props.children.props.children[0].props.text, 'Recommendations could not load.');
+  assert.equal(failed.props.children.props.children[0].props.action, 'Try again');
+  assert.equal(failed.props.children.props.children[1].props.action, 'Browse public shifts');
   h.state.failure = false;
   h.state.response = {};
-  await failed.props.children.props.onAction();
-  assert.equal(h.card(await h.render()).props.children.props.action, 'Try again', 'omitted recommendations are not a verified empty list');
+  await failed.props.children.props.children[0].props.onAction();
+  assert.equal(h.card(await h.render()).props.children.props.children[0].props.action, 'Try again', 'omitted recommendations are not a verified empty list');
   h.state.response = { recommended_shifts: [] };
-  await h.card(await h.render()).props.children.props.onAction();
+  await h.card(await h.render()).props.children.props.children[0].props.onAction();
   assert.equal(h.card(await h.render()).props.children.props.action, 'Browse public shifts');
   assert.equal(h.state.requests, 3);
   assert.deepEqual(h.routes, []);
@@ -105,5 +110,17 @@ test('worker Home keeps the recommendation rows and guarded board context across
   row.props.onPress();
   assert.deepEqual(h.routes, ['/pharmacist/shifts?section=public', '/pharmacist/shifts/37']);
   h.state.workspace = 'internal';
-  assert.equal(h.card(await h.render()), undefined, 'internal workspace has no platform recommendations');
+  h.state.response = { recommended_shifts: [{ id: 72, pharmacy_name: 'Team Pharmacy' }] };
+  const internal = await h.render();
+  assert.equal(h.card(internal), undefined, 'internal workspace has no platform recommendations');
+  const team = h.card(internal, 'Community matches');
+  assert.equal(team.props.action.props.children, 'Browse community shifts');
+  assert.equal(team.props.children.props.children[0].props.label, 'Team Pharmacy');
+  team.props.action.props.onPress();
+  assert.deepEqual(h.routes, ['/pharmacist/shifts?section=public', '/pharmacist/shifts/37', '/pharmacist/shifts?section=community']);
+  h.state.response = { discoveryFallback: true, recommended_shifts: [{ id: 37, pharmacy_name: 'Bay Pharmacy' }] };
+  h.state.workspace = 'platform';
+  const fallback = h.card(await h.render());
+  assert.equal(fallback.props.children.props.children[0].props.action, 'Try again');
+  assert.doesNotMatch(JSON.stringify(fallback), /Bay Pharmacy/);
 });
