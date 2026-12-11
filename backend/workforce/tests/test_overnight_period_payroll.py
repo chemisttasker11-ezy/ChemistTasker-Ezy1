@@ -4,11 +4,13 @@ from datetime import date, datetime, time, timedelta
 from queue import Queue
 from threading import Event, Thread
 from unittest import skipUnless
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from attendance.approvals import create_attendance_correction, get_effective_session_timeline
@@ -499,8 +501,12 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
     def test_employee_who_quit_keeps_the_engagement_dated_for_past_hours(self):
         self.assert_leaver_keeps_engagement(is_active=False, status=Membership.Status.LEFT)
 
+    def agreement_cutoff_clock(self):
+        # Sydney is already on the next date while the Brisbane pharmacy is not.
+        pharmacy_day = date(self.monday.year + 1, 1, 10)
+        return datetime.combine(pharmacy_day, time(23, 30), tzinfo=ZoneInfo("Australia/Brisbane"))
+
     def test_leaving_ends_open_agreements_today_and_keeps_them_for_past_hours(self):
-        from django.utils import timezone
         from client_profile.characterization_support import client_for
         saturday = self.week_b - timedelta(days=2)
         roster, period, sheet = self.periods[self.week_a]
@@ -510,10 +516,12 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         roster.status = RosterPeriod.Status.PUBLISHED
         roster.save(update_fields=["status"])
         engagement = self.engagement(self.week_a)  # open-ended: would otherwise cover work after leaving
-        response = client_for(self.worker).post(f"/api/v1/my-memberships/{self.membership.pk}/quit/")
+        local_now = self.agreement_cutoff_clock()
+        with timezone.override("Australia/Sydney"), patch("django.utils.timezone.now", return_value=local_now):
+            response = client_for(self.worker).post(f"/api/v1/my-memberships/{self.membership.pk}/quit/")
         self.assertEqual(response.status_code, 200, response.content)
         engagement.refresh_from_db()
-        self.assertEqual(engagement.effective_to, timezone.localdate())
+        self.assertEqual(engagement.effective_to, local_now.date())
         revision = build_timesheet(sheet.pk, actor=self.owner)
         approve_timesheet(sheet, self.owner, revision.revision_number)
         lock_period(period, self.owner)
@@ -525,15 +533,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         )
 
     def test_manager_removal_ends_open_agreements_today(self):
-        from django.utils import timezone
+        local_now = self.agreement_cutoff_clock()
         engagement = self.engagement(self.week_a)
-        later = self.engagement(self.week_b + timedelta(days=400))  # not started: left as is
-        self.membership.remove()  # PROTECT keeps the membership, deactivated
+        later = self.engagement(local_now.date() + timedelta(days=1))  # not started: left as is
+        with timezone.override("Australia/Sydney"), patch("django.utils.timezone.now", return_value=local_now):
+            self.membership.remove()  # PROTECT keeps the membership, deactivated
         engagement.refresh_from_db(); later.refresh_from_db()
-        self.assertEqual((engagement.effective_to, later.effective_to), (timezone.localdate(), None))
+        self.assertEqual((engagement.effective_to, later.effective_to), (local_now.date(), None))
 
     def test_removal_keeps_agreements_until_the_last_kept_shift(self):
-        from django.utils import timezone
         kept_day = timezone.localdate() + timedelta(days=10)
         self.roster_assignment(self.week_a, kept_day, time(9), time(17))  # work the manager kept at removal
         released = self.roster_assignment(self.week_a, kept_day + timedelta(days=5), time(9), time(17))
@@ -545,7 +553,6 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual((engagement.effective_to, later.effective_to), (kept_day, None))
 
     def test_removal_keeps_agreements_for_a_kept_shift_dated_only_on_its_slot(self):
-        from django.utils import timezone
         kept_day = timezone.localdate() + timedelta(days=10)
         kept = self.roster_assignment(self.week_a, kept_day, time(9), time(17))
         ShiftSlotAssignment.objects.filter(pk=kept.pk).update(slot_date=None)  # single-date slot row
@@ -555,7 +562,6 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(engagement.effective_to, kept_day)
 
     def test_removal_keeps_agreements_through_an_overnight_last_shift(self):
-        from django.utils import timezone
         kept_day = timezone.localdate() + timedelta(days=10)
         self.roster_assignment(self.week_a, kept_day, time(22), time(6))  # ends the next morning
         engagement = self.engagement(self.week_a)
@@ -564,7 +570,6 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(engagement.effective_to, kept_day + timedelta(days=1))
 
     def test_removal_ends_agreements_on_the_pharmacy_local_day(self):
-        from unittest.mock import patch
         self.pharmacy.timezone = "Australia/Perth"
         self.pharmacy.save(update_fields=["timezone"])
         engagement = self.engagement(self.week_a)
@@ -576,14 +581,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(engagement.effective_to, date(2030, 1, 9))
 
     def test_manager_deactivation_ends_open_agreements_today(self):
-        from django.utils import timezone
         from client_profile.characterization_support import client_for
         engagement = self.engagement(self.week_a)
-        response = client_for(self.owner).patch(
-            f"/api/v1/memberships/{self.membership.pk}/", {"is_active": False, "job_title": "Pharmacist"}, format="json")
+        local_now = self.agreement_cutoff_clock()
+        with timezone.override("Australia/Sydney"), patch("django.utils.timezone.now", return_value=local_now):
+            response = client_for(self.owner).patch(
+                f"/api/v1/memberships/{self.membership.pk}/", {"is_active": False, "job_title": "Pharmacist"}, format="json")
         self.assertEqual(response.status_code, 200, response.content)
         engagement.refresh_from_db()
-        self.assertEqual(engagement.effective_to, timezone.localdate())
+        self.assertEqual(engagement.effective_to, local_now.date())
 
     def test_manager_edit_that_keeps_the_member_leaves_agreements_open(self):
         from client_profile.characterization_support import client_for
