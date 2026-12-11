@@ -29,6 +29,7 @@ test('manager saves privately, sees assignee, and publishes only ready drafts', 
     await page.getByRole('button', { name: 'Add draft' }).click();
     const editor = page.getByRole('dialog', { name: 'Add private draft' });
     await editor.getByRole('textbox', { name: 'Title' }).fill('Stock check');
+    await editor.getByRole('textbox', { name: 'Checklist (optional, one per line)' }).fill('Count safe\nSign register');
     await editor.getByRole('combobox', { name: 'Assignees (optional in draft)' }).click();
     await page.getByRole('option', { name: /Planner Worker/ }).click();
     await page.keyboard.press('Escape');
@@ -38,10 +39,12 @@ test('manager saves privately, sees assignee, and publishes only ready drafts', 
     await page.getByRole('button', { name: 'Review & publish' }).click();
     const review = page.getByRole('dialog', { name: 'Review & publish' });
     await expect(review.getByText(/Planner Worker/)).toBeVisible();
+    await expect(review.getByText('Checklist: 2 items')).toBeVisible();
     await expect(review.getByText('Held: Choose at least one assignee.')).toBeVisible();
     await review.getByRole('button', { name: 'Publish 1 work note', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Weekly planner' }).getByText('Stock check')).toBeVisible();
     expect(saved.assignee_ids).toEqual([702]);
+    expect(saved.checklist).toEqual(['Count safe', 'Sign register']);
     expect(sent).toEqual({ week, items: [{ id: 33, revision: 1 }] });
     await expect(page.getByText(/Unassigned follow-up/)).toBeVisible();
 });

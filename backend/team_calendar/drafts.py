@@ -21,6 +21,10 @@ class DraftFields(serializers.Serializer):
     title = serializers.CharField(max_length=255)
     body = serializers.CharField(max_length=4000, allow_blank=True, required=False, default='')
     assignee_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=50, required=False, default=list)
+    checklist = serializers.ListField(child=serializers.CharField(max_length=200, trim_whitespace=True, allow_blank=True), max_length=20, required=False, default=list)
+
+    def validate_checklist(self, value):
+        return [line for line in value if line]
 
     def validate_assignee_ids(self, value):
         if len(value) != len(set(value)):
@@ -83,7 +87,7 @@ def private(data, status=200):
 
 def draft_data(row, members):
     return {'id': row.pk, 'date': row.date.isoformat(), 'title': row.title, 'body': row.body,
-            'assignee_ids': row.assignee_ids, 'revision': row.revision,
+            'assignee_ids': row.assignee_ids, 'checklist': row.checklist, 'revision': row.revision,
             'blocker': ('Choose at least one assignee.' if not row.assignee_ids else
                         'An assignee is no longer eligible for this pharmacy.' if any(pk not in members for pk in row.assignee_ids) else None)}
 
@@ -170,7 +174,8 @@ class DraftPublishView(APIView):
         published = []
         for row in rows:
             if not row.published_note_id:
-                note = WorkNote.objects.create(pharmacy_id=pharmacy_id, title=row.title, body=row.body, date=row.date, created_by=request.user)
+                body = row.body if not row.checklist else (row.body + '\n\n' if row.body else '') + 'Checklist:\n' + '\n'.join(f'- {line}' for line in row.checklist)
+                note = WorkNote.objects.create(pharmacy_id=pharmacy_id, title=row.title, body=body, date=row.date, created_by=request.user)
                 WorkNoteAssignee.objects.bulk_create([WorkNoteAssignee(work_note=note, membership_id=pk) for pk in row.assignee_ids])
                 record_change(note, actor=request.user, action='create', after=snapshot(note))
                 row.published_note_id = note.pk

@@ -114,3 +114,16 @@ class CalendarDraftTests(TestCase):
         self.assertEqual(self.manager.get(self.base + 'readiness/', {'month': '2026-12-15'}).status_code, 400)
         self.assertEqual(client_for(self.worker).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)
         self.assertEqual(client_for(self.other).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)
+
+    def test_checklist_is_carried_into_the_published_note_body(self):
+        row = self.add()
+        detail = f"{self.base}{row['id']}/"
+        updated = self.manager.put(detail, row | {'checklist': ['Count safe', ' Sign register ', '']}, format='json')
+        self.assertEqual(updated.status_code, 200, updated.data)
+        self.assertEqual(updated.data['checklist'], ['Count safe', 'Sign register'])
+        self.assertEqual(self.publish(updated.data).status_code, 200)
+        note = WorkNote.objects.get()
+        self.assertIn('Checklist:\n- Count safe\n- Sign register', note.body)
+        too_many = self.manager.post(self.base, {'date': self.day, 'title': 'Too long',
+            'checklist': [f'Item {n}' for n in range(21)]}, format='json')
+        self.assertEqual(too_many.status_code, 400)
