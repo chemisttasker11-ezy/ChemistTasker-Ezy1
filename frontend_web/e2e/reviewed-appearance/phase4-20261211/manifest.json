@@ -1,0 +1,55 @@
+{
+  "archive_sha256": "627b822dc82f6807df2af9d349b3b29e2c1a8a262c520c4bdad4de214fcea4db",
+  "artifact": "16484208513",
+  "geometry": {
+    "invoices": [
+      {
+        "height": 40.125,
+        "width": 170,
+        "x": 1033,
+        "y": 599.640625
+      },
+      {
+        "height": 40.125,
+        "width": 170,
+        "x": 1215,
+        "y": 599.640625
+      }
+    ],
+    "shift-filters": [
+      {
+        "height": 40,
+        "width": 278,
+        "x": 386,
+        "y": 899.078125
+      },
+      {
+        "height": 40,
+        "width": 278,
+        "x": 386,
+        "y": 949.078125
+      }
+    ]
+  },
+  "platform": "win32",
+  "promoted": {
+    "chat-dark-1440-chromium-win32.png": "e682f317421dcaedbc1d10abca55b5dbd391914bf31245aab8ceb68900c31d6a",
+    "chat-light-1440-chromium-win32.png": "77af2c1681889f0c3d5c7eb395c7a259aef39ce2526a73818dee2fcd3afe3cd0",
+    "invoice-review-dark-1440-chromium-win32.png": "9d8cc5997f559d833b0fc1afb242106b555d4dd902f419e887dcf56d942924b2",
+    "invoice-review-light-1440-chromium-win32.png": "b66b3bfdcf3ad52de8e2e3e47f991336fbb8809dea82b8ef40cf6dac90675c67",
+    "invoices-dark-1440-chromium-win32.png": "5fdb468ccd50465d20e6a172e9079ce652902a93ef4604f7b10cf437fd304b33",
+    "invoices-light-1440-chromium-win32.png": "90074b63eca5187c9dc3a810342f09f73ca7e9962ca45e78587b4473f9cf3414",
+    "pharmacy-overview-dark-1440-chromium-win32.png": "1735d03fd7d4b1e97490868969f7988393eab53cca96782ce86968328406bc4a",
+    "pharmacy-overview-light-1440-chromium-win32.png": "2ff3f35c36fdaab7b93bfef7249947524a3efdb5c77f6b60c7d20711577547c1",
+    "pharmacy-settings-dark-1440-chromium-win32.png": "092dee60eb27be35305ed366ebeb0f11b5898b33db1775c46d14f7c934c3ee4a",
+    "pharmacy-settings-light-1440-chromium-win32.png": "690558d6fde81a24164aa4b9de69de3101e07c644dbdb7d72e49be8995c5c1ba",
+    "shift-filters-dark-1440-chromium-win32.png": "361c8f0b8692cb03e36a9bf7c9f9f84c58d6a2d7265b783bb5db8f72d67fee83",
+    "shift-filters-dark-390-chromium-win32.png": "63bdaec9b64411ea3ae48bfc56013fff893b06b9e472d55d6864772caa08c708",
+    "shift-filters-light-1440-chromium-win32.png": "8555278514aa8fb0c962079c763b11a5fafffab396d2ec8e6edb53826da78bb6",
+    "shift-filters-light-390-chromium-win32.png": "bf306d4c5d2daa292acd36b5a483ae26ce694733fbd764ea0b8f8722a41d6ae3"
+  },
+  "review": "docs/frontend/PHASE4_APPEARANCE_REVIEW_20261211.md",
+  "source": "90afad8ef98f7b4e9c14a2f5a2439b684edae723",
+  "tree": "98633c9e758d394feeb630e7d7536f28834de7e1",
+  "workflow_run": "48708840498"
+}
