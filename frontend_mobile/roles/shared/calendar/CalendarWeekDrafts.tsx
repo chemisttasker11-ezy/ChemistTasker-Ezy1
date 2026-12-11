@@ -19,6 +19,7 @@ import {
   type CalendarTaskStarter,
 } from '@chemisttasker/shared-core';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { colors } from '@/constants/tokens';
 import { withCalendarRequestBudget } from './calendarModel';
 
 type Member = { id: number; label: string };
@@ -180,7 +181,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         ) : null}
         {hasMore && <HelperText type="info" visible>Showing the first 100 drafts. Refresh the list after publishing or removing some to see the rest.</HelperText>}
         {drafts?.map((row) => (
-          <View key={row.id} style={{ marginTop: 8, borderLeftWidth: 3, borderLeftColor: row.blocker ? '#F59E0B' : '#6366F1', paddingLeft: 10 }}>
+          <View key={row.id} style={{ marginTop: 8, borderLeftWidth: 3, borderLeftColor: row.blocker ? colors.status.amber.solid : colors.accent, paddingLeft: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               <View style={{ flex: 1, minWidth: 180 }}>
                 <Text style={{ fontWeight: '600' }}>{dayLabel(row.date)} · {row.title}</Text>
@@ -259,12 +260,12 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                   )}
                   {starters?.length === 0 && <Text variant="bodySmall" style={{ opacity: 0.7 }}>No starters yet. Save one to speed up weekly planning.</Text>}
                   {starters?.map((row) => (
-                    <View key={row.id} style={{ borderWidth: 1, borderColor: '#D0D5DD', borderRadius: 8, padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <View key={row.id} style={{ borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 8, padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                       <View style={{ flex: 1 }}>
                         <Text style={{ fontWeight: '600' }}>{row.title}</Text>
                         {Boolean(row.body) && <Text variant="bodySmall">{row.body}</Text>}
                       </View>
-                      <Button textColor="#B3261E" compact accessibilityLabel={`Delete starter ${row.title}`} disabled={busy}
+                      <Button textColor={colors.dangerText} compact accessibilityLabel={`Delete starter ${row.title}`} disabled={busy}
                         onPress={() => void run(() => withCalendarRequestBudget(() => deleteCalendarTaskStarter(pharmacy, row.id)), 'Starter removed.')}>Delete</Button>
                     </View>
                   ))}
@@ -338,10 +339,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
             <Button onPress={() => setEditor(null)} disabled={busy}>Cancel</Button>
             {Boolean(error) && <Button disabled={busy} onPress={() => { setEditor(null); setRefresh((value) => value + 1); }}>Reload drafts</Button>}
             {editor?.source && !editor.removing && (
-              <Button textColor="#B3261E" disabled={busy} onPress={() => setEditor({ ...editor, removing: true })}>Remove</Button>
+              <Button textColor={colors.dangerText} disabled={busy} onPress={() => setEditor({ ...editor, removing: true })}>Remove</Button>
             )}
             {editor?.source && editor.removing ? (
-              <Button mode="contained" buttonColor="#B3261E" disabled={busy} onPress={() => {
+              <Button mode="contained" buttonColor={colors.status.red.solid} textColor={colors.surfaceBg} disabled={busy} onPress={() => {
                 const source = editor.source!;
                 void run(() => withCalendarRequestBudget(() => deleteCalendarDraft(pharmacy, source.id, source.revision)), 'Draft removed.');
               }}>Remove draft</Button>
@@ -368,9 +369,9 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
               )}
               {Boolean(error) && <HelperText type="error" visible>{error}</HelperText>}
               {review?.map((row) => (
-                <View key={row.id} style={{ marginTop: 8, borderWidth: 1, borderColor: '#D0D5DD', borderRadius: 8, padding: 10 }}>
+                <View key={row.id} style={{ marginTop: 8, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 8, padding: 10 }}>
                   <Text style={{ fontWeight: '600' }}>{dayLabel(row.date)} · {row.title}</Text>
-                  <Text variant="bodySmall" style={row.blocker ? { color: '#B45309' } : undefined}>
+                  <Text variant="bodySmall" style={row.blocker ? { color: colors.status.amber.fg } : undefined}>
                     {row.blocker ? `Held: ${row.blocker}` : directoryReady ? assigneeList(row.assignee_ids) : 'Staff list unavailable'}
                   </Text>
                 </View>
