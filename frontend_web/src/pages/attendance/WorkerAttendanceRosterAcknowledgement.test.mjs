@@ -3,7 +3,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHookScheduler,jsx,deferred} from '../../../../frontend_mobile/scripts/m4-notification-harness.cjs';
+import {createHookScheduler,jsx,deferred,load} from '../../../../frontend_mobile/scripts/m4-notification-harness.cjs';
+const {formatSlotHours,formatSlotDate,formatSlotLabel}=load('../shared-core/src/utils/slotDisplay.ts',{});
 const source=readFileSync(new URL('./WorkerAttendancePage.tsx',import.meta.url),'utf8');
 const text=(node)=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):'';
 const button=tree=>tree.find(n=>n.type==='Button'&&text(n)==='Acknowledge week');
@@ -16,7 +17,7 @@ function mount({holdClockStatus=false}={}){
  const mocked={react:h.react,'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},'@mui/material':generic,'lucide-react':generic,moment:()=>({format:()=>''}),
  'react-router-dom':{useNavigate:()=>()=>{}},'../../constants/brandTheme':{BRAND_COLORS:new Proxy({},{get:()=>'#421CAD'})},'../../contexts/AuthContext':{useAuth:()=>({user:{id,role:'PHARMACIST'}})},
  '../../../landing_next/shared/browser-session':{getSessionGeneration:()=>generation},
- '@chemisttasker/shared-core':{attendance:{getWorkerStatus:()=>{
+ '@chemisttasker/shared-core':{formatSlotHours,formatSlotDate,formatSlotLabel,attendance:{getWorkerStatus:()=>{
   if(!holdClockStatus)return Promise.resolve({has_active_session:false});
   const d=deferred();statusReads.push(d);return d.promise;
  },getWorkerCoverTerms:async()=>[]},formatAttendanceMinutes:()=>'',rosterV2:{
@@ -45,7 +46,7 @@ test('Attendance uses the exact displayed week timestamp after a 409 and never a
  tree=await app.render();
  old();
  assert.equal(app.posts.length,1);
- assert.ok(tree.some(n=>text(n).includes('10:00')));
+ assert.ok(tree.some(n=>text(n).includes('10:00 AM')));
  button(tree).props.onClick();
  assert.deepEqual(app.posts[1].body,{period_id:4,published_at:V2});
  app.posts[1].resolve({status:'ACKNOWLEDGED',period_id:4});

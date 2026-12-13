@@ -44,6 +44,7 @@ function mount({ native, community, detail, warning = true, consent = false, blo
   const { scope, policy } = native ? cancellationReviewDependencies(load, visual, () => session) : {};
   const dialog = load((native ? mobile : web) + termsFile, {
     ...visual, '../../cancellation-policy-review': policy,
+    '@chemisttasker/shared-core': load('../shared-core/src/utils/slotDisplay.ts', {}),
     '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
     '../../../../../features/offers/requirementPresentation': { requirementModeLabel: {} },
   }).default;

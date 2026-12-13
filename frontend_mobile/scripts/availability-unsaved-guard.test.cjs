@@ -228,6 +228,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
       TextInput: (props) => props,
     },
     '@chemisttasker/shared-core': {
+      ...require('./m4-notification-harness.cjs').load('../shared-core/src/utils/slotDisplay.ts', {}),
       fetchUserAvailabilityService: async () => fetchAvailability(),
       createUserAvailabilityService: async (payload) => { createCalls.push(payload); return payload; },
       deleteUserAvailabilityService: async (...args) => deleteAvailability(...args),

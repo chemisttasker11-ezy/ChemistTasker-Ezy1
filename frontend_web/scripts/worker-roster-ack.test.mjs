@@ -4,6 +4,8 @@ import test from 'node:test';
 import vm from 'node:vm';
 import moment from 'moment';
 import ts from 'typescript';
+import { load } from '../../frontend_mobile/scripts/m4-notification-harness.cjs';
+const { formatSlotLabel } = load('../shared-core/src/utils/slotDisplay.ts', {});
 
 const source = readFileSync(process.env.WORKER_ROSTER_ACK_SOURCE
   || new URL('../src/components/roster/RosterWorkerAcknowledgements.tsx', import.meta.url), 'utf8');
@@ -81,7 +83,7 @@ function mountedUi(initialAccount = 14) {
         getSessionGeneration: () => session,
         watchSession(listener) { sessionWatchers.add(listener); return () => sessionWatchers.delete(listener); },
       };
-      if (name === '@chemisttasker/shared-core') return { rosterV2: {
+      if (name === '@chemisttasker/shared-core') return { formatSlotLabel, rosterV2: {
         getWorkerRoster(params) { const request = deferred(); reads.push({ params, ...request }); return request.promise; },
         acknowledge(body) { const request = deferred(); writes.push({ body, ...request }); return request.promise; },
       } };
@@ -176,8 +178,8 @@ test('a stale publication reloads changed shifts without making another write', 
   assert.deepEqual(visibleShifts(tree), []);
   assert.equal(ui.writes.length, 1);
   tree = openReview(ui, tree);
-  assert.deepEqual(visibleShifts(tree), ['2026-12-04 · 22:00–06:00 (next day) · pharmacist']);
-  assert.doesNotMatch(JSON.stringify(tree), /09:00/);
+  assert.deepEqual(visibleShifts(tree), ['Fri, 4 Dec 2026 · 10:00 PM – 6:00 AM (next day) · pharmacist']);
+  assert.doesNotMatch(JSON.stringify(tree), /9:00 AM/);
   sign(tree).onClick();
   assert.equal(ui.writes[1].body.published_at, revision);
   ui.writes[1].resolve({ status: 'ACKNOWLEDGED', period_id: 9 });
@@ -270,7 +272,7 @@ test('the disclosure shows the exact scoped shifts before acknowledgement is off
   tree = openReview(ui, tree);
   assert.match(JSON.stringify(tree), /Your published shifts in pharmacy local time/);
   assert.deepEqual(visibleShifts(tree), [
-    '2026-12-02 · 09:00–17:00 · pharmacist', '2026-12-03 · 09:30:15–18:40 · pharmacist',
+    'Wed, 2 Dec 2026 · 9:00 AM – 5:00 PM · pharmacist', 'Thu, 3 Dec 2026 · 9:30 AM – 6:40 PM · pharmacist',
   ]);
   assert.ok(sign(tree));
   ui.unmount();
@@ -343,7 +345,7 @@ test('a valid receipt cannot claim seen if republish wins the readback', async (
   assert.match(JSON.stringify(tree), /This roster changed/);
   assert.doesNotMatch(JSON.stringify(tree), /Confirmed received/);
   assert.equal(sign(tree), undefined);
-  assert.deepEqual(visibleShifts(openReview(ui, tree)), ['2026-12-02 · 11:00–17:00 · pharmacist']);
+  assert.deepEqual(visibleShifts(openReview(ui, tree)), ['Wed, 2 Dec 2026 · 11:00 AM – 5:00 PM · pharmacist']);
   ui.unmount();
 });
 
