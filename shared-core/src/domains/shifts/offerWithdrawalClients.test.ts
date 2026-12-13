@@ -26,7 +26,7 @@ function app(platform: string, api: any) {
   new Function('exports', 'require', compiled)(exports, (name: string) => {
     if (name === 'react') return react;
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
-    if (name === '@mui/material' || name === 'react-native-paper' || name === 'react-native') return ui;
+    if (name === '@mui/material' || name === 'react-native-paper' || name === '@/components/ui/Dialog' || name === 'react-native') return ui;
     if (name === '@chemisttasker/shared-core') return { offerWithdrawals: api, withdrawalReasonValid, getApiConfig: () => ({ getSessionGeneration: () => session }) };
     if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: { id: account } }) };
     if (name.endsWith('authSession')) return { getSessionGeneration: () => session };

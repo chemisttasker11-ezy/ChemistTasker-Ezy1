@@ -29,7 +29,7 @@ describe('same-slot outside cover client parity', () => {
       if (name === 'react-router-dom') return { Link: 'Link' };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
-      if (name === 'react-native-paper') return { Button: 'Button', Text: 'Text', Portal: 'Portal', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }) };
+      if (name === 'react-native-paper' || name === '@/components/ui/Dialog') return { Button: 'Button', Text: 'Text', Portal: 'Portal', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }) };
       if (name === '@/features/parity/ParityUI') return { ChoiceChips: 'ChoiceChips', Field: 'Field', InfoNote: 'InfoNote' };
       if (name === '@/features/parity/utils') return { errorMessage: (e: Error) => e.message };
       if (name === '@chemisttasker/shared-core') return { rosterV2: { openCover: (body: unknown) => { calls.push(body); return new Promise((_, reject) => { rejectSave = reject; }); } } };
