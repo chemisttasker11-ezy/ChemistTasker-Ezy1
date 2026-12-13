@@ -309,11 +309,11 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         profile = (PharmacistOnboarding if user.role == "PHARMACIST" else OtherStaffOnboarding).objects.filter(user=user).first()
         if not user.is_active or not user.is_mobile_verified or not profile or not profile.verified:
             raise PermissionDenied("Verify your public-platform onboarding before publishing availability.")
-        if user.role == "PHARMACIST" and (
-            not profile.ahpra_verified or
-            (profile.ahpra_expiry_date and profile.ahpra_expiry_date < timezone.localdate())
-        ):
-            raise PermissionDenied("A current verified pharmacist registration is required to publish availability.")
+        if user.role == "PHARMACIST" and not profile.ahpra_verified:
+            raise PermissionDenied("A verified pharmacist registration is required to publish availability.")
+        # A passed expiry date never blocks publishing: the register is rechecked in the background.
+        from onboarding.verification.state import queue_public_recheck
+        transaction.on_commit(lambda: queue_public_recheck(user), robust=True)
 
     @transaction.atomic
     def perform_destroy(self, instance):
