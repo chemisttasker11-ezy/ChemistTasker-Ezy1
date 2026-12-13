@@ -14,10 +14,10 @@ export function ProprietorFields({ value, onChange, disabled = false }: {
 }) {
   return <View style={{ gap: 12, marginTop: 20 }}>
     <Text variant="titleMedium">Proprietor pharmacist</Text>
-    <Text>You can finish pharmacy setup without a nomination. Before public pharmacist advertising, the current proprietor must have mobile confirmation and current AHPRA verification. We send a separate confirmation SMS when someone else nominates them.</Text>
+    <Text>Only needed for public pharmacist posts. Verify once for this pharmacy. If you nominate someone else, we send them a text to confirm the pharmacy.</Text>
     <Checkbox.Item label="I am the proprietor pharmacist" status={value.self_nominated ? 'checked' : 'unchecked'} disabled={disabled}
       onPress={() => onChange({ ...value, self_nominated: !value.self_nominated })} />
-    {value.self_nominated ? <Text>Your name, pharmacist registration and verified mobile come from your own account. Selecting this confirms that you are the proprietor.</Text> : <>
+    {value.self_nominated ? <Text>You’re confirming that you’re this pharmacy’s proprietor. We’ll use the name, registration number and verified mobile already on your account. No extra text is needed; we still check your registration.</Text> : <>
       <TextInput mode="outlined" label="Proprietor first name *" value={value.first_name || ''} disabled={disabled} onChangeText={first_name => onChange({ ...value, first_name })} />
       <TextInput mode="outlined" label="Proprietor last name *" value={value.last_name || ''} disabled={disabled} onChangeText={last_name => onChange({ ...value, last_name })} />
       <TextInput mode="outlined" label="Proprietor Australian mobile *" keyboardType="phone-pad" value={value.mobile_number || ''} disabled={disabled} onChangeText={mobile_number => onChange({ ...value, mobile_number })} />

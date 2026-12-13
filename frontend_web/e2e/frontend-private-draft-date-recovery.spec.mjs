@@ -15,11 +15,15 @@ const save = (page, name = 'Save private draft') => tools(page).getByRole('butto
 const saveReceipt = page => tools(page).getByText('Draft saved privately. It stays available until you delete it.', { exact: true });
 const alert = page => tools(page).getByText('Your date edit is still open. Add the edited date or keep the original before saving this draft.', { exact: true });
 
-async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}) {
+async function fixture(page, width, theme, { dropFirstSaveReceipt = false, checkProprietor = false } = {}) {
   await page.setViewportSize({ width, height: 960 });
   await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
   await page.addInitScript(t => localStorage.setItem('ct-theme-mode', t), theme);
   const external = [], unexpected = [], writes = [], reads = [], rows = new Map(), errors = [], posts = [], eligibility = [], session = { expired: false };
+  const readiness = { ready: false, state: 'MISSING', detail: 'Nominate the proprietor pharmacist before advertising publicly.' };
+  const pharmacy = { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', software: [],
+    ...(checkProprietor ? { allowed_escalation_levels: ['FULL_PART_TIME', 'PLATFORM'], public_pharmacist_advertising: readiness } : {}) };
+  const proprietorReads = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.routeWebSocket('**/*', socket => socket.close());
   await page.route('**/*', route => {
@@ -33,7 +37,11 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}
     if (path.endsWith('/users/login/')) { session.expired = false; return json(route, { access: 'synthetic-access', user: roleUsers.owner }); }
     if (session.expired && /\/users\/(me|token\/refresh)\/$/.test(path)) return json(route, { detail: 'Token is invalid or expired.' }, 401);
     if (method === 'GET' && path.endsWith('/pharmacies/')) {
-      return json(route, [{ id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', software: [] }]);
+      return json(route, [pharmacy]);
+    }
+    if (checkProprietor && method === 'GET' && path === '/api/v1/pharmacies/101/') {
+      proprietorReads.push(path);
+      return json(route, { ...pharmacy, public_pharmacist_advertising: { ready: true, state: 'VERIFIED', detail: 'Complete' } });
     }
     if (method === 'POST' && path.endsWith('/shifts/calculate-rates/')) {
       return json(route, route.request().postDataJSON().slots.map(() => ({ rate: 80 }))); // Pure read/calculation with POST transport.
@@ -78,7 +86,7 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}
       return json(route, {}, 405);
     }
   });
-  return { writes, reads, external, unexpected, errors, posts, eligibility, session };
+  return { writes, reads, external, unexpected, errors, posts, eligibility, session, proprietorReads };
 }
 
 async function describePost(page) {
@@ -369,3 +377,33 @@ test('an open date edit survives session expiry with its original, and still blo
   ]);
   verifyNoSideEffects(state);
 });
+
+for (const [width, theme] of [[390, 'light'], [1440, 'dark']]) {
+  test(`public pharmacist verification gives a direct pharmacy action without losing the draft (${width})`, async ({ page }) => {
+    const state = await fixture(page, width, theme, { checkProprietor: true });
+    await describePost(page);
+    for (const name of ['Skills', 'Who sees it']) {
+      await next(page).press('Enter');
+      await expect(step(page, name)).toBeFocused();
+    }
+    const audience = step(page, 'Who sees it');
+    await audience.getByRole('radio', { name: /Everyone on ChemistTasker/ }).click();
+    const warning = audience.getByRole('alert').filter({ hasText: 'Verify this pharmacy’s proprietor to post publicly' });
+    await expect(warning).toBeVisible();
+    await expect(warning.getByRole('link', { name: /Open pharmacy details/ })).toHaveAttribute('href',
+      '/dashboard/owner/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await warning.getByRole('button', { name: 'Go to private draft tools' }).press('Enter');
+    await expect(tools(page)).toBeFocused();
+    await save(page).press('Enter');
+    await expect(saveReceipt(page)).toBeVisible();
+    expect(state.writes.map(row => [row.pharmacy_id, row.payload.description])).toEqual([[101, description]]);
+    await warning.getByRole('button', { name: 'Check verification status' }).click();
+    await expect(audience.getByText('Proprietor verified. You can continue with this shift.')).toBeVisible();
+    await expect(warning).toHaveCount(0);
+    await expect(audience.getByRole('radio', { name: /Everyone on ChemistTasker/ })).toHaveAttribute('aria-checked','true');
+    expect(state.proprietorReads).toEqual(['/api/v1/pharmacies/101/']);
+    expect(state.posts).toEqual([]);
+    verifyNoSideEffects(state);
+  });
+}

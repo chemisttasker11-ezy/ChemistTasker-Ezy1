@@ -1,6 +1,6 @@
 import PrivatePostingDrafts, { type FreshDraftWriteState } from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
-import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+import { regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById } from '@chemisttasker/shared-core';
 import { capturePrivatePostingDraft, privatePostingDrafts, postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -1930,7 +1930,74 @@ export default function PostShiftScreen() {
             if (current()) setError('Could not safely check the existing posting request. Your current form was kept.');
         } finally { patternTransition.current = false; }
     };
+    const proprietorScope = JSON.stringify([surface.scopeKey, pharmacyId, manualOrigin, manualSession]);
+    const activeProprietorScope = React.useRef(proprietorScope);
+    activeProprietorScope.current = proprietorScope;
+    const proprietorRequest = React.useRef<AbortController | null>(null);
+    const proprietorReturn = React.useRef('');
+    const wizardScroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+    const draftTop = React.useRef(0);
+    const [proprietorRefresh, setProprietorRefresh] = useState<{ scope: string; busy?: boolean; note?: string }>({ scope: '' });
+    const refreshProprietor = useCallback(async () => {
+        if (!pharmacyId || activeProprietorScope.current !== proprietorScope) return;
+        proprietorRequest.current?.abort();
+        const request = new AbortController();
+        proprietorRequest.current = request;
+        const current = () => !request.signal.aborted && activeProprietorScope.current === proprietorScope
+            && getSessionGeneration() === manualSession && getApiConfig().baseURL === manualOrigin;
+        if (!current()) return;
+        setProprietorRefresh({ scope: proprietorScope, busy: true });
+        try {
+            const row = await getPharmacyById(pharmacyId, request.signal);
+            if (!current()) return;
+            if (row.id !== pharmacyId || !row.public_pharmacist_advertising) throw new Error();
+            const status = row.public_pharmacist_advertising;
+            setPharmacies(items => items.map(item => item.id === pharmacyId
+                ? { ...item, publicPharmacistAdvertising: status, canEdit: row.can_edit } : item));
+            setProprietorRefresh({ scope: proprietorScope, note: status.ready ? 'Proprietor verified. You can continue with this shift.' : 'Verification is still incomplete. Your draft is unchanged.' });
+        } catch {
+            if (current()) setProprietorRefresh({ scope: proprietorScope, note: 'Could not refresh verification. Try again or check Pharmacy details.' });
+        }
+    }, [pharmacyId, proprietorScope, manualOrigin, manualSession]);
+    useEffect(() => () => proprietorRequest.current?.abort(), [proprietorScope]);
+    useFocusEffect(useCallback(() => {
+        if (proprietorReturn.current !== proprietorScope) return;
+        proprietorReturn.current = '';
+        void refreshProprietor();
+    }, [proprietorScope, refreshProprietor]));
+    const publicAudience = initialAudience === 'PLATFORM';
+    const widensToPublic = initialAudience !== '' && !publicAudience && allowedVis.includes('PLATFORM')
+        && (escalationPlan.mode === 'auto' || (escalationPlan.mode === 'custom' && Boolean(escalationDates.platform)));
+    const proprietorMessage = !isPrivateBooking && selectedPharmacy && (publicAudience || widensToPublic)
+        ? pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM') : null;
+    const listedPharmacy = selectedPharmacy as (PharmacyOption & {
+        publicPharmacistAdvertising?: { ready: boolean }; public_pharmacist_advertising?: { ready: boolean };
+    }) | undefined;
+    const listedStatus = listedPharmacy?.publicPharmacistAdvertising ?? listedPharmacy?.public_pharmacist_advertising;
+    const knownProprietorBlock = Boolean(!editingId && publicAudience && proprietorMessage && listedStatus?.ready === false);
+    const refreshStatus = proprietorRefresh.scope === proprietorScope ? proprietorRefresh : null;
+    const openProprietorDetails = () => {
+        if (!pharmacyId || !postingSessionIsCurrent() || activeProprietorScope.current !== proprietorScope
+            || (surface.persona !== 'owner' && surface.persona !== 'organization' && surface.persona !== 'admin')
+            || (surface.persona === 'admin' && surface.scopedPharmacyId !== pharmacyId)) return;
+        proprietorReturn.current = proprietorScope;
+        router.push(`/${surface.persona}/pharmacies/${pharmacyId}` as any);
+    };
+    const proprietorNotice = proprietorMessage ? <View style={{ borderColor: colors.border, borderWidth: 1, borderRadius: radius.control, padding: space.sm, gap: space.xs }}>
+        <Text accessibilityRole="header" variant="titleSmall">{publicAudience
+            ? 'Verify this pharmacy’s proprietor to post publicly' : 'Verify this pharmacy’s proprietor before widening to Public'}</Text>
+        <Text accessibilityLiveRegion="polite">{proprietorMessage}</Text>
+        <Button onPress={openProprietorDetails}>Open pharmacy details</Button>
+        <Button disabled={refreshStatus?.busy} onPress={() => void refreshProprietor()}>Check verification status</Button>
+        {!editingId && (!freshDraft || namedPattern) && <Button onPress={() => wizardScroll.current?.scrollTo({ y: draftTop.current, animated: false })}>Go to private draft tools</Button>}
+        <Text>{publicAudience ? 'Keep working here or save a private draft.'
+            : 'You can start with your selected audience; the shift can’t reach Public until verification is complete.'} If you can’t edit this pharmacy, ask its owner or admin to verify.</Text>
+        {!!refreshStatus?.note && <Text accessibilityLiveRegion="polite">{refreshStatus.note}</Text>}
+    </View> : refreshStatus?.note && roleNeeded === 'PHARMACIST' && (publicAudience || widensToPublic) && !isPrivateBooking
+        ? <Text accessibilityLiveRegion="polite">{refreshStatus.note}</Text> : null;
+
     const reviewPurchase=async()=>{
+        if (knownProprietorBlock) { setError('Verify this pharmacy’s proprietor before reviewing the purchase.'); return; }
         if (privateDraftWriteRef.current) { setError('Retry the earlier private draft save before reviewing this posting.'); return; }
         if (!postingSessionIsCurrent() || (historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || namedWriteBlocked() || !ensurePatternReview()) return;
         const validation=validateShiftPostingDraft(postingDraft());if(validation){setError(validation);return;}
@@ -2236,7 +2303,7 @@ export default function PostShiftScreen() {
         // A second create POST may publish a duplicate shift, so lock synchronously.
         if (postingBusyRef.current || resettingPostRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
         if(!editingId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {await purchaseRecovery.controller?.refresh();return;}
-        if (!ensurePatternReview()) return;
+        if (knownProprietorBlock || !ensurePatternReview()) return;
         setError('');
         const scope = postingScopeRef.current;
         const reviewedScope = patternScope;
@@ -2505,7 +2572,7 @@ export default function PostShiftScreen() {
                         setHideName={edited(setHideName)}
                         allowedVis={allowedVis}
                         regionalChoices={regionalChoices} escalationRegion={escalationRegion} setEscalationRegion={edited(setEscalationRegion)}
-                        proprietorMessage={pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, initialAudience)}
+                        proprietorNotice={proprietorNotice}
                         initialAudience={initialAudience}
                         setInitialAudience={edited(setInitialAudience)}
                         noticeResetOnPharmacyMove={noticeResetOnPharmacyMove ? 'edit'
@@ -2617,6 +2684,7 @@ export default function PostShiftScreen() {
             case 'review':
                 return (
                     <View style={{ gap: space.sm }}>
+                        {proprietorNotice}
                         <Text style={styles.helper} accessibilityRole="text">
                             This is how your shift appears on the job board. Go back to change anything.
                         </Text>
@@ -2741,7 +2809,7 @@ export default function PostShiftScreen() {
     return (
         <SafeAreaView style={styles.container} edges={['left', 'right']}>
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView contentContainerStyle={[styles.content, isEmbedded && styles.contentEmbedded]} style={{ flex: 1 }} pointerEvents={hydrating ? 'none' : 'auto'}>
+            <ScrollView ref={wizardScroll} contentContainerStyle={[styles.content, isEmbedded && styles.contentEmbedded]} style={{ flex: 1 }} pointerEvents={hydrating ? 'none' : 'auto'}>
                 {!isEmbedded ? (
                     <>
                         <Text variant="headlineMedium" style={[styles.title, { marginTop: space.md }]}>
@@ -2759,7 +2827,7 @@ export default function PostShiftScreen() {
                     <Button disabled={resumingPosting} onPress={discardExpiredPosting}>Discard saved inputs</Button>
                 </View>}
 
-                {((!editingId && pharmacyId && (!freshDraft || namedPattern)) || (canUsePatterns && selectedPharmacy)) ? <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.control, padding: space.sm }}>
+                {((!editingId && pharmacyId && (!freshDraft || namedPattern)) || (canUsePatterns && selectedPharmacy)) ? <View onLayout={event => { draftTop.current = event.nativeEvent.layout.y; }} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.control, padding: space.sm }}>
                 <Text variant="titleSmall">Drafts & patterns</Text>
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!namedPattern ? purchaseDraftRef : undefined}
@@ -2854,7 +2922,7 @@ export default function PostShiftScreen() {
                         <Button
                             mode="contained"
                             onPress={handleSubmit}
-                            disabled={!canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)
+                            disabled={knownProprietorBlock || !canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)
                                 || freshWriteBlocked || Boolean(patternReviewProblem) || (requiresAutomaticReview && !patternReviewApproved)}
                             loading={loading}
                             style={[styles.primaryBtn, styles.navBtnPrimary]}

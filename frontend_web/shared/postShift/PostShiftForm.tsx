@@ -1,7 +1,7 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { saveFormOnSessionExpiry, sessionExpiryFormIdentity, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
 import PostingPatterns from './PostingPatterns';
-import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById } from '@chemisttasker/shared-core';
 import { isPostingPurchaseId, privatePostingDrafts, capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -12,7 +12,7 @@ import { useShiftTimetable } from './useShiftTimetable';
 import { normalizeWorkloadTags, pharmacySoftwareDefaults, mergeSoftwareDefaults, type SupportEntry } from '@chemisttasker/shared-core';
 import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
 import { normalizeShiftRequirements, canNotifyShiftChainMembers, isPrivateShiftBooking, automaticShiftEscalationDates, intersectNamedPatternAudience, namedPatternAutomaticIssue, namedPatternAutomaticDates, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
-import React, { useState, useEffect, useMemo, useRef, type SetStateAction } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef, type SetStateAction } from 'react';
 import {
   Container,
   Alert,
@@ -68,6 +68,7 @@ export type PostShiftFormProps = {
   copy?: { pharmacyId: number; isCurrent: () => boolean; load: () => Promise<PostingCopySeed & { settings?: PostingPatternSettings; eligibleAudience?: string[] }>;  startBlank: () => void; origin?: 'history' | 'pattern' };
   patterns?: { canManage: (site: number) => boolean; hrefFor: (site: number, id: string) => string };
   onStartNewPosting?: () => void;
+  pharmacyDetailsHref?: (id: number) => string | undefined;
   navigate: (to: string | number) => void;
   search: string;
   isDarkMode: boolean;
@@ -171,7 +172,7 @@ async function recoveryBaseline(value: unknown): Promise<string | null> {
 
 /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
 const PostShiftForm: React.FC<PostShiftFormProps> = ({
-  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, copy, patterns, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
+  onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, copy, patterns, onStartNewPosting, pharmacyDetailsHref, navigate, search, isDarkMode, renderHeader, renderPreview,
 }) => {
 
 
@@ -1266,7 +1267,76 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
+  // Read only the chosen pharmacy again; never reload the form or replace its edits.
+  const proprietorScope = JSON.stringify([noticeReadScope, pharmacyId]);
+  const activeProprietorScope = useRef(proprietorScope);
+  activeProprietorScope.current = proprietorScope;
+  const [proprietorRefresh, setProprietorRefresh] = useState<{ scope: string; busy?: boolean; note?: string }>({ scope: '' });
+  const proprietorRequest = useRef<AbortController | null>(null);
+  const proprietorReturn = useRef('');
+  const draftTools = useRef<HTMLDivElement>(null);
+  const refreshProprietor = useCallback(async () => {
+    if (!pharmacyId || activeProprietorScope.current !== proprietorScope) return;
+    proprietorRequest.current?.abort();
+    const request = new AbortController();
+    proprietorRequest.current = request;
+    const current = () => !request.signal.aborted && activeProprietorScope.current === proprietorScope
+      && getApiConfig().baseURL === noticeOrigin && getApiConfig().getSessionGeneration?.() === noticeSessionGeneration;
+    if (!current()) return;
+    setProprietorRefresh({ scope: proprietorScope, busy: true });
+    try {
+      const row = await getPharmacyById(pharmacyId, request.signal);
+      if (!current()) return;
+      if (row.id !== pharmacyId || !row.public_pharmacist_advertising) throw new Error();
+      const status = row.public_pharmacist_advertising;
+      setPharmacies(items => items.map(item => item.id === pharmacyId
+        ? { ...item, publicPharmacistAdvertising: status, canEdit: row.can_edit } : item));
+      setProprietorRefresh({ scope: proprietorScope, note: status.ready ? 'Proprietor verified. You can continue with this shift.' : 'Verification is still incomplete. Your draft is unchanged.' });
+    } catch {
+      if (current()) setProprietorRefresh({ scope: proprietorScope, note: 'Could not refresh verification. Try again or check Pharmacy details.' });
+    }
+  }, [noticeOrigin, noticeSessionGeneration, pharmacyId, proprietorScope]);
+  useEffect(() => {
+    const onReturn = () => {
+      if (proprietorReturn.current !== proprietorScope) return;
+      proprietorReturn.current = '';
+      void refreshProprietor();
+    };
+    window.addEventListener('focus', onReturn);
+    return () => { window.removeEventListener('focus', onReturn); proprietorRequest.current?.abort(); };
+  }, [proprietorScope, refreshProprietor]);
+  const publicAudience = visibility === 'PLATFORM';
+  const widensToPublic = visibility !== '' && !publicAudience && allowedVis.includes('PLATFORM')
+    && (escalationPlan.mode === 'auto' || (escalationPlan.mode === 'custom' && Boolean(escalationDates.platform)));
+  const proprietorMessage = !isPrivateBooking && selectedPharmacy && (publicAudience || widensToPublic)
+    ? pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM') : null;
+  const listedProprietor = selectedPharmacy as (PharmacyOption & { publicPharmacistAdvertising?: { ready: boolean } }) | undefined;
+  const knownProprietorBlock = Boolean(!editingShiftId && publicAudience && proprietorMessage
+    && listedProprietor?.publicPharmacistAdvertising?.ready === false);
+  const refreshStatus = proprietorRefresh.scope === proprietorScope ? proprietorRefresh : null;
+  const proprietorHref = pharmacyId ? pharmacyDetailsHref?.(pharmacyId) : undefined;
+  const proprietorNotice = proprietorMessage ? <Alert severity="warning">
+    <Typography component="h3" variant="subtitle2">{publicAudience
+      ? 'Verify this pharmacy’s proprietor to post publicly' : 'Verify this pharmacy’s proprietor before widening to Public'}</Typography>
+    <Typography variant="body2">{proprietorMessage}</Typography>
+    <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} mt={1}>
+      {proprietorHref && <Button href={proprietorHref} target="_blank" rel="noopener noreferrer"
+        onClick={() => { proprietorReturn.current = proprietorScope; }} color="inherit"
+        aria-label="Open pharmacy details (opens in a new tab)">Open pharmacy details</Button>}
+      <Button color="inherit" disabled={refreshStatus?.busy} onClick={() => void refreshProprietor()}>Check verification status</Button>
+      {!editingShiftId && <Button color="inherit" onClick={() => {
+        draftTools.current?.focus({ preventScroll: true });
+        draftTools.current?.scrollIntoView({ block: 'start' });
+      }}>Go to private draft tools</Button>}
+    </Stack>
+    <Typography variant="body2">{publicAudience ? 'Keep working here or save a private draft.'
+      : 'You can start with your selected audience; the shift can’t reach Public until verification is complete.'} If you can’t edit this pharmacy, ask its owner or admin to verify.</Typography>
+    {refreshStatus?.note && <Typography role="status" variant="body2">{refreshStatus.note}</Typography>}
+  </Alert> : refreshStatus?.note && roleNeeded === 'PHARMACIST' && (publicAudience || widensToPublic) && !isPrivateBooking
+    ? <Alert severity="success" role="status">{refreshStatus.note}</Alert> : null;
+
   const reviewPurchase = async () => {
+    if (knownProprietorBlock) { showSnackbar('Verify this pharmacy’s proprietor before reviewing the purchase.', 'error'); return; }
     // An open date edit has taken that date out of the list; never review or post without it.
     if (privateDateEdit) { showSnackbar('Add the edited date or keep the original before reviewing this posting.', 'error'); return; }
     if (privateDraftWriteRef.current) { showSnackbar('Retry the earlier private draft save before reviewing this posting.', 'error'); return; }
@@ -1292,6 +1362,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
       await purchaseRecovery.controller?.refresh();return;
     }
+    if (knownProprietorBlock) return;
     const validation = validateShiftPostingDraft(postingDraft());
     if (validation) return showSnackbar(validation, 'error');
     if (!ensureManualEscalation() || !ensurePatternReview()) return;
@@ -1467,7 +1538,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             setVisibility={next => { if (patternSeed) setPatternNeedsAudience(false); setVisibility(next); }}
             allowedVis={allowedVis}
             regionalChoices={regionalChoices} escalationRegion={escalationRegion} setEscalationRegion={setEscalationRegion}
-            proprietorMessage={pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, visibility)}
+            proprietorNotice={proprietorNotice}
             canPostAnonymously={canPostAnonymously}
             postAnonymously={postAnonymously}
             setPostAnonymously={setPostAnonymously}
@@ -1686,7 +1757,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           </Alert>}
           {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
           {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
-          <Stack role="group" aria-label="Draft and shift pattern tools" direction="row" gap={0.5} flexWrap="wrap" alignItems="center"
+          <Stack ref={draftTools} tabIndex={-1} role="group" aria-label="Draft and shift pattern tools" direction="row" gap={0.5} flexWrap="wrap" alignItems="center"
             sx={{
               mb: 2, pb: 1.25, borderBottom: '1px solid var(--ct-border-color)',
               '&:empty': { display: 'none' }, '& .MuiAlert-root': { flex: '1 0 100%' },
@@ -1738,7 +1809,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             onEditDates={focusDateEditor}
             onSubmit={handleSubmit}
             submitting={submitting}
-            submitDisabled={Boolean(privateDraftWriteRef.current)||Boolean(privateDateEdit)||freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitDisabled={knownProprietorBlock||Boolean(privateDraftWriteRef.current)||Boolean(privateDateEdit)||freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {patternScheduleCurrent && patternSchedule && onPatternReview && (patternReviewTimesVisible ? <Alert severity="info" sx={{ mb: 2 }}>
@@ -1757,6 +1828,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             </Alert> : <Alert severity="warning" sx={{ mb: 2 }}>
               We can’t show this pharmacy’s local widening times. Check the pharmacy’s time zone before continuing.
             </Alert>)}
+            {steps[activeStep]?.key === 'review' && proprietorNotice}
             {renderStepContent(activeStep)}
             {activeStep === steps.length - 1 && (!isNewFtpt||purchaseRecovery.view.capability==='disabled') && <PostShiftFeePreview pharmacyId={pharmacyId}
               employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}
