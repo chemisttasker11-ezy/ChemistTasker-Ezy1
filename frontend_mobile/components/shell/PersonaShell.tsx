@@ -1,11 +1,12 @@
-import React, { type ReactNode, useEffect, useMemo } from 'react';
+import React, { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { Stack, Tabs, useRouter, useSegments } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { Menu } from 'lucide-react-native';
 import { colors } from '@/constants/tokens';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
-import { isRootRoute, type MoreGroup, type MoreItem, ShellContext, type ShellTab, tabPath, useShell } from './ShellContext';
+import { confirmExitApp } from './confirmExitApp';
+import { isRootRoute, isTabRoute, type MoreGroup, type MoreItem, ShellContext, type ShellTab, tabPath, useShell } from './ShellContext';
 import { ShellHeader } from './ShellHeader';
 import { ShellTabBar } from './ShellTabBar';
 import { useShellChrome } from './useShellChrome';
@@ -38,7 +39,23 @@ export type PersonaShellProps = {
   children?: ReactNode;
 };
 
-/** Tabs mode: the tab bar, guarded tab switches, and hardware Back on inner screens through the layout's onBack. */
+/** Hardware Back from the shell, registered once so open sheets, menus and screen handlers (added later) run first. */
+function useShellBack(handler: () => boolean) {
+  const ref = useRef(handler);
+  useEffect(() => {
+    ref.current = handler;
+  });
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => ref.current());
+    return () => sub.remove();
+  }, []);
+}
+
+/**
+ * Tabs mode: the tab bar, guarded tab switches and hardware Back. Back returns to the screen the user came
+ * from (tab history, then whatever is under the shell); a screen opened cold goes to its parent through the
+ * layout's onBack; other root tabs go Home; Home asks for a second press before closing the app.
+ */
 function TabsBar({ state, descriptors, navigateToTab, tabs }: BottomTabBarProps & { tabs: ShellTab[] }) {
   const { onBack } = useShell();
   // Since expo-router 58 the tab bar gets no navigation prop; the focused screen's navigation goes back through the tab history.
@@ -47,23 +64,27 @@ function TabsBar({ state, descriptors, navigateToTab, tabs }: BottomTabBarProps 
   const currentName = state.routes[state.index]?.name ?? '';
   const inner = !isRootRoute(tabs, currentName);
 
-  useEffect(() => {
-    // Tab history would jump to Home; the layout's onBack knows the parent screen and asks before discarding a form.
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (inner) {
-        onBack();
-        return true;
-      }
-      // A root tab's Back only switches tabs or exits, so removal guards never fire: ask a dirty or saving form first.
-      if (!registry?.isBlocking()) return false;
-      void registry.requestNavigation(() => {
-        if (navigation?.canGoBack()) navigation.goBack();
-        else BackHandler.exitApp();
-      });
+  useShellBack(() => {
+    // Tab switches and exits only blur the screen, so removal guards never fire: ask a dirty or saving form first.
+    const guarded = (go: () => void) => (registry ? void registry.requestNavigation(go) : go());
+    if (inner) {
+      if (navigation?.canGoBack()) guarded(() => navigation.goBack());
+      else onBack();
       return true;
-    });
-    return () => sub.remove();
-  }, [inner, navigation, onBack, registry]);
+    }
+    const home = tabs[0];
+    const homeRoute = home && state.routes.find((route) => route.name === home.name);
+    if (homeRoute && !isTabRoute(home, currentName)) {
+      guarded(() => navigateToTab(homeRoute.key));
+      return true;
+    }
+    // Home: back to the screen under this shell, else leave the app.
+    const shell = navigation?.getParent();
+    if (shell?.canGoBack()) guarded(() => shell.goBack());
+    else if (registry?.isBlocking()) void registry.requestNavigation(() => BackHandler.exitApp());
+    else confirmExitApp();
+    return true;
+  });
 
   const onNavigate = (tab: ShellTab) => {
     const route = state.routes.find((candidate) => candidate.name === tab.name);
@@ -87,20 +108,22 @@ function StackBar({ tabs }: { tabs: ShellTab[] }) {
   const currentName = tabs.find((tab) => tabPath(tab) === path)?.name ?? (path || 'index');
   const inner = !isRootRoute(tabs, currentName);
 
-  useEffect(() => {
-    // Inner-route Back always goes through onBack: it is guarded and handles both history and a cold open.
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (inner) {
-        onBack();
-        return true;
-      }
-      // A root route pops through removal guards; only exiting the app skips them.
-      if (router.canGoBack() || !registry?.isBlocking()) return false;
-      void registry.requestNavigation(() => BackHandler.exitApp());
+  useShellBack(() => {
+    const guarded = (go: () => void) => (registry ? void registry.requestNavigation(go) : go());
+    // Walk the real stack; the layout's onBack (the parent route) only covers a cold open.
+    if (inner) {
+      if (router.canGoBack()) guarded(() => router.back());
+      else onBack();
       return true;
-    });
-    return () => sub.remove();
-  }, [inner, onBack, registry, router]);
+    }
+    // A root route pops through removal guards.
+    if (router.canGoBack()) return false;
+    const home = tabs[0];
+    if (home && !isTabRoute(home, currentName)) navigate(`/${[persona, tabPath(home)].filter(Boolean).join('/')}`);
+    else if (registry?.isBlocking()) void registry.requestNavigation(() => BackHandler.exitApp());
+    else confirmExitApp();
+    return true;
+  });
 
   return (
     <ShellTabBar
@@ -161,6 +184,8 @@ export function PersonaShell({
     </View>
   ) : (
     <Tabs
+      // Back returns to the screen the user came from; the default ('firstRoute') always jumped to Home.
+      backBehavior="history"
       tabBar={(props) => <TabsBar {...props} tabs={allTabs} />}
       screenOptions={{
         header: ({ route, options }) => <ShellHeader route={route} options={options} />,
