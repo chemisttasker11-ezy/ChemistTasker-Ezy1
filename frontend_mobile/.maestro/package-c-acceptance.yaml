@@ -293,11 +293,11 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - extendedWaitUntil:
-          visible: "^Use device authentication for this account[?]$"
+          visible: "^Sign in faster next time$"
           timeout: 30000
       - tapOn: "^Not now$"
       - extendedWaitUntil:
-          notVisible: "^Use device authentication for this account[?]$"
+          notVisible: "^Sign in faster next time$"
           timeout: 30000
 - extendedWaitUntil:
     visible: "Native Reference Candidate|Not Now|Not now"
@@ -465,11 +465,11 @@ appId: com.chemisttasker.app
       platform: iOS
     commands:
       - extendedWaitUntil:
-          visible: "^Use device authentication for this account[?]$"
+          visible: "^Sign in faster next time$"
           timeout: 30000
       - tapOn: "^Not now$"
       - extendedWaitUntil:
-          notVisible: "^Use device authentication for this account[?]$"
+          notVisible: "^Sign in faster next time$"
           timeout: 30000
 - extendedWaitUntil:
     visible: "Switch workspace. Current: Pharmacist|Switch workspace. Current: Admin|Not Now|Not now"

@@ -15,9 +15,11 @@ export type BiometricUser = {
 export type BiometricAvailability = {
   available: boolean;
   label: string;
-  /** Every way the device can unlock, e.g. "fingerprint, face or your screen lock (PIN, pattern or password)". */
-  methods?: string;
+  /** Every way this device can unlock, biometrics first; the screen lock is always last. */
+  kinds?: UnlockKind[];
 };
+
+export type UnlockKind = 'fingerprint' | 'face' | 'iris' | 'screenLock';
 
 type LocalAuthenticationModule = {
   hasHardwareAsync?: () => Promise<boolean>;
@@ -53,17 +55,12 @@ function labelForTypes(types: number[]): string {
   return 'biometrics';
 }
 
-function methodsForTypes(types: number[], hasBiometrics: boolean): string {
-  const ios = Platform.OS === 'ios';
-  const names = hasBiometrics
-    ? [
-        types.includes(1) ? (ios ? 'Touch ID' : 'fingerprint') : null,
-        types.includes(2) ? (ios ? 'Face ID' : 'face') : null,
-        types.includes(3) ? 'iris' : null,
-      ].filter((name): name is string => Boolean(name))
+// expo-local-authentication AuthenticationType: 1 fingerprint, 2 facial recognition, 3 iris.
+function kindsForTypes(types: number[], hasBiometrics: boolean): UnlockKind[] {
+  const biometric: UnlockKind[] = hasBiometrics
+    ? (['fingerprint', 'face', 'iris'] as const).filter((_, index) => types.includes(index + 1))
     : [];
-  const lock = ios ? 'your passcode' : 'your screen lock (PIN, pattern or password)';
-  return names.length ? `${names.join(', ')} or ${lock}` : lock;
+  return [...biometric, 'screenLock'];
 }
 
 export async function getBiometricAvailability(): Promise<BiometricAvailability> {
@@ -88,7 +85,7 @@ export async function getBiometricAvailability(): Promise<BiometricAvailability>
     return {
       available: (hasHardware && isEnrolled) || level > 0,
       label: hasHardware && isEnrolled ? labelForTypes(types) : 'device PIN or passcode',
-      methods: methodsForTypes(types, hasHardware && isEnrolled),
+      kinds: kindsForTypes(types, hasHardware && isEnrolled),
     };
   } catch {
     return { available: false, label: 'biometrics' };

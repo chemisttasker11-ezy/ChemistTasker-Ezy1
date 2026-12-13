@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
+import { StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 import { GuardedModal } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
@@ -7,6 +7,7 @@ import { Fingerprint } from 'lucide-react-native';
 import { useAuth, type User } from '../context/AuthContext';
 import AuthLayout, { AuthLink, AuthNotice, AuthPrompt } from '../components/AuthLayout';
 import { Button, TextField } from '@/components/ui';
+import { FasterSignInSheet } from '@/features/auth/FasterSignInSheet';
 import { colors, font, space, type } from '@/constants/tokens';
 import { openWebPage } from '@/features/explore/webLinks';
 import { sanitizeReturnTo } from '@/utils/authReturnRoute';
@@ -22,6 +23,7 @@ import {
   getBiometricAvailability,
   getSavedBiometricUser,
   type BiometricUser,
+  type UnlockKind,
 } from '../utils/biometricAuth';
 
 export default function LoginScreen() {
@@ -68,6 +70,8 @@ export default function LoginScreen() {
   const [error, setError] = useState('');
   const [biometricLabel, setBiometricLabel] = useState('biometrics');
   const [biometricUser, setBiometricUser] = useState<BiometricUser | null>(null);
+  const [enrollOffer, setEnrollOffer] = useState<{ account: string; kinds: UnlockKind[]; onEnable: () => void; onNotNow: () => void } | null>(null);
+  const [enrollBusy, setEnrollBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -113,33 +117,29 @@ export default function LoginScreen() {
 
     const userLabel = userData.email || userData.username || 'this account';
     await new Promise<void>((resolve) => {
-      Alert.alert(
-        'Use device authentication for this account?',
-        `Next time, you can sign in as ${userLabel} with ${availability.methods ?? `${availability.label} or your device screen lock`}.`,
-        [
-          { text: 'Not now', style: 'cancel', onPress: () => resolve() },
-          {
-            text: 'Enable',
-            onPress: () => {
-              void (async () => {
-                if (!isCurrent()) return;
-                const passed = await authenticateWithBiometrics(availability.label);
-                if (!passed || !isCurrent()) return;
-                const nextBiometricUser = {
-                  id: userData.id ?? null,
-                  email: userData.email ?? null,
-                  name: userData.username || userData.email || null,
-                };
-                await enableBiometricLogin(nextBiometricUser);
-                if (!isCurrent()) return;
-                setBiometricLabel(availability.label);
-                setBiometricUser(nextBiometricUser);
-              })().catch(() => undefined).finally(() => resolve());
-            },
-          },
-        ],
-        { onDismiss: () => resolve() }
-      );
+      const finish = () => { setEnrollOffer(null); setEnrollBusy(false); resolve(); };
+      setEnrollOffer({
+        account: userLabel,
+        kinds: availability.kinds ?? ['screenLock'],
+        onNotNow: finish,
+        onEnable: () => {
+          void (async () => {
+            if (!isCurrent()) return;
+            setEnrollBusy(true);
+            const passed = await authenticateWithBiometrics(availability.label);
+            if (!passed || !isCurrent()) return;
+            const nextBiometricUser = {
+              id: userData.id ?? null,
+              email: userData.email ?? null,
+              name: userData.username || userData.email || null,
+            };
+            await enableBiometricLogin(nextBiometricUser);
+            if (!isCurrent()) return;
+            setBiometricLabel(availability.label);
+            setBiometricUser(nextBiometricUser);
+          })().catch(() => undefined).finally(finish);
+        },
+      });
     });
   };
 
@@ -360,6 +360,14 @@ export default function LoginScreen() {
           disabled={loading}
         />
       ) : null}
+      <FasterSignInSheet
+        open={Boolean(enrollOffer)}
+        account={enrollOffer?.account ?? ''}
+        kinds={enrollOffer?.kinds ?? ['screenLock']}
+        busy={enrollBusy}
+        onEnable={() => enrollOffer?.onEnable()}
+        onNotNow={() => enrollOffer?.onNotNow()}
+      />
     </AuthLayout>
   );
 }
