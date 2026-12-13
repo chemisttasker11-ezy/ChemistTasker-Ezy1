@@ -1,3 +1,4 @@
+import { formatSlotHours } from '@chemisttasker/shared-core';
 import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { Alert, Box, Button, ButtonBase, Chip, Skeleton, Stack, Typography } from "@mui/material";
 import { ArrowRight, CalendarDays, Clock, ReceiptText } from "lucide-react";
@@ -5,7 +6,7 @@ import { useRef } from "react";
 import type { DashboardActivity, DashboardShiftPreview } from "../../../components/dashboard/DashboardOverviewTemplate";
 import ActivityList from "../../../components/ui/ActivityList";
 import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
-import { formatShiftDate, formatShiftTimeRange } from "../../../utils/shiftDisplay";
+import { formatShiftDate } from "../../../utils/shiftDisplay";
 import { NextWorkerShift, WorkerWeek, useScheduleNow } from "./WorkerScheduleCards";
 import type { ScheduleRead } from "./useWorkerSchedule";
 
@@ -83,7 +84,7 @@ function WorkRows({ shifts, open, recommendations = false, featured = false }: {
       {shifts.map((shift, index) => {
         const status = shift.status || "In progress";
         const booked = status === "Confirmed";
-        const when = [formatShiftDate(shift.date), formatShiftTimeRange(shift.start_time, shift.end_time), shift.suburb].filter(Boolean).join(" · ");
+        const when = [formatShiftDate(shift.date), shift.start_time && shift.end_time ? formatSlotHours({ startTime: shift.start_time, endTime: shift.end_time }) : null, shift.suburb].filter(Boolean).join(" · ");
         return (
           <Box component="li" key={shift.id} sx={{ borderTop: index > 0 ? "1px solid var(--ct-border-color)" : undefined }}>
             <ButtonBase
@@ -263,7 +264,7 @@ export default function WorkerOverviewWorkspace({
               </Stack>
             </SectionCard>
             {scheduleProps && !nextScheduled && <NextWorkerShift {...scheduleProps} />}
-            <SectionCard title="Find work" subtitle={internal ? "Shifts from your pharmacy that fit your availability." : "Shifts that fit your availability and travel preferences."} icon={<DestinationSpot name="shift-center" size={20} inheritInk />} dense>
+            <SectionCard title="Find work" subtitle={internal ? "Shifts from your pharmacy that fit your availability." : "Shifts that fit your availability and travel preferences."} icon={<DestinationSpot name="find-work" size={20} inheritInk />} dense>
               {!recommendations ? <Stack alignItems="flex-start">
                   <Typography variant="body2" sx={muted}>We couldn’t load your matches.</Typography>
                   <Button onClick={() => { heading.current?.focus(); retry(); }} sx={{ minHeight: 44 }}>Try again</Button>
@@ -271,7 +272,7 @@ export default function WorkerOverviewWorkspace({
                 : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No matching shifts right now.</Typography>
                   : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
               <Stack alignItems="flex-start" gap={0.75} useFlexGap sx={{ mt: 1.25 }}>
-                <Button variant="contained" onClick={browse} startIcon={<DestinationSpot name="shift-center" size={22} inheritInk />} sx={{ minHeight: 44, "--ct-sidebar-spot-base": "transparent", "--ct-sidebar-spot-accent": "#021F4C" }}>{browseLabel}</Button>
+                <Button variant="contained" onClick={browse} startIcon={<DestinationSpot name="find-work" size={22} inheritInk />} sx={{ minHeight: 44, "--ct-sidebar-spot-base": "transparent", "--ct-sidebar-spot-accent": "#021F4C" }}>{browseLabel}</Button>
                 <Stack direction="row" alignItems="center" columnGap={1} rowGap={0.5} flexWrap="wrap" useFlexGap>
                   <Button size="small" onClick={updateAvailability} sx={{ minHeight: 44, px: 1 }}>Edit my availability</Button>
                   <Button size="small" onClick={publishAvailability} sx={{ minHeight: 44, px: 1 }}>Publish availability</Button>

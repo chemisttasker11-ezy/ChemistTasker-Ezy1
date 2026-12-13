@@ -239,7 +239,7 @@ try{
       const reads=()=>page.evaluate(()=>window.calls);
       const destination='/'+persona+'/dashboard';
       await page.waitForURL(origin+destination);
-      await text('Rosters & time').waitFor();
+      await text('Hours this period').waitFor({timeout:10000});
       assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       if(persona==='otherstaff'){
@@ -253,15 +253,15 @@ try{
         await page.evaluate(()=>window.releaseWorkerRoster());
         const before=await reads();
         await keyboard(action);
-        await text('Nothing rostered in the next 7 days.').waitFor();
+        await text('Your roster could not load.').waitFor({state:'hidden'});
         const after=await reads();
-        const roster=call=>call.path==='/api/v1/roster-worker/';
+        const roster=call=>call.path==='/api/v1/attendance/roster/worker/';
         assert.equal(before.filter(roster).length,1);
         assert.deepEqual(after.slice(before.length).filter(roster),before.filter(roster));
-      }else{
-        await text('Nothing rostered in the next 7 days.').waitFor();
       }
       await text('My roster').waitFor();
+      assert.equal(await text('My week').count(),0);
+      assert.equal(await text('Your roster could not load.').count(),0);
       await frame('dashboard-mounted');
       assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
       assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
@@ -270,7 +270,7 @@ try{
       assert.deepEqual([...new Set(allReads.map(call=>call.path))].sort(),[
         '/api/v1/'+persona+'/onboarding/me/','/api/v1/attendance/worker/status/',
         '/api/v1/dashboard/'+persona+'/','/api/v1/leave-requests/',
-        '/api/v1/my-confirmed-shifts/','/api/v1/roster-worker/','/api/v1/shift-offers/',
+        '/api/v1/my-confirmed-shifts/','/api/v1/attendance/roster/worker/','/api/v1/shift-offers/',
         '/api/v1/worker-shift-requests/','/api/v1/workforce/my-hours/',
       ].sort());
     }else if(worker){

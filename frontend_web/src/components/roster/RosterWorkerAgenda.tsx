@@ -1,3 +1,4 @@
+import { formatSlotHours } from '@chemisttasker/shared-core';
 import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
 import { Box, Button, Chip, Paper, Skeleton, Stack, Typography } from '@mui/material';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
@@ -14,11 +15,30 @@ type Props = {
   onNavigate: (date: Date) => void;
   onSelect: (assignment: Assignment) => void;
   loading: boolean;
+  failed?: boolean;
 };
 
-type AgendaCategory = 'mine' | 'request' | 'open';
+type AgendaCategory = 'mine' | 'request' | 'open' | 'history';
+
+export function RosterSummary({ assignments, userId }: Pick<Props, 'assignments' | 'userId'>) {
+  if (!userId) return null;
+  const totals = [
+    { label: 'Assigned', count: assignments.filter(row => !row.isOpenShift && !row.isSwapRequest && !row.cover_released_at && Number(row.user) === Number(userId)).length },
+    { label: 'Open shifts', count: assignments.filter(row => row.isOpenShift).length },
+    { label: 'My pending requests', count: assignments.filter(row => row.isSwapRequest && (row.status ?? row.swap_request?.status) === 'PENDING').length },
+  ].filter(item => item.count > 0);
+  if (!totals.length) return null;
+  return (
+    <Stack role="group" aria-label="Weekly roster summary" direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ mb: 2 }}>
+      {totals.map(({ label, count }) => (
+        <Chip key={label} label={label + ' · ' + count} sx={{ fontWeight: 700, color: 'var(--ct-text-primary)', bgcolor: label === 'Assigned' ? 'var(--ct-soft-primary)' : 'var(--ct-tone-cyan-bg)' }} />
+      ))}
+    </Stack>
+  );
+}
 
 function statusOf(assignment: Assignment, category: AgendaCategory): string {
+  if (category === 'history') return assignment.leave_request ? 'Released · Leave ' + assignment.leave_request.status.toLowerCase() : 'Released for cover';
   if (category === 'open') return 'Available to claim';
   if (category === 'request') {
     const status = assignment.status || assignment.swap_request?.status || 'PENDING';
@@ -33,7 +53,7 @@ function statusOf(assignment: Assignment, category: AgendaCategory): string {
 const darkText = '#06123A';
 const softText = '#445474';
 
-export default function RosterWorkerAgenda({ assignments, userId, calendarDate, onNavigate, onSelect, loading }: Props) {
+export default function RosterWorkerAgenda({ assignments, userId, calendarDate, onNavigate, onSelect, loading, failed }: Props) {
   const start = moment(calendarDate).startOf('isoWeek');
   const end = moment(start).add(6, 'days');
   const inWeek = (row: Assignment) => {
@@ -41,17 +61,20 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
     return Boolean(date && date >= start.format('YYYY-MM-DD') && date <= end.format('YYYY-MM-DD'));
   };
   const filtered = assignments.filter(inWeek);
-  const mine = filtered.filter((row) => !row.isOpenShift && !row.isSwapRequest && userId != null && Number(row.user) === Number(userId));
+  const personal = filtered.filter((row) => !row.isOpenShift && !row.isSwapRequest && userId != null && Number(row.user) === Number(userId));
+  const mine = personal.filter(row => !row.cover_released_at);
+  const history = personal.filter(row => row.cover_released_at);
   const requests = filtered.filter((row) => row.isSwapRequest);
   const open = filtered.filter((row) => row.isOpenShift);
   const sorted = (list: Assignment[]) => [...list].sort((a, b) => (
     (a.slot_date + ' ' + (a.slot_detail?.start_time || '')).localeCompare(b.slot_date + ' ' + (b.slot_detail?.start_time || ''))
   ));
 
-  const sections: Array<{ id: AgendaCategory; title: string; description: string; items: Assignment[] }> = [
-    { id: 'mine', title: 'My assigned shifts', description: 'Published work assigned to you', items: sorted(mine) },
-    { id: 'request', title: 'My cover requests', description: 'Requests do not change your assignment until approved', items: sorted(requests) },
-    { id: 'open', title: 'Open team shifts', description: 'Available work is not a confirmed booking', items: sorted(open) },
+  const sections: Array<{ id: AgendaCategory; title: string; items: Assignment[] }> = [
+    { id: 'mine', title: 'My shifts', items: sorted(mine) },
+    { id: 'request', title: 'My cover requests', items: sorted(requests) },
+    { id: 'open', title: 'Open shifts', items: sorted(open) },
+    { id: 'history', title: 'Shift history', items: sorted(history) },
   ];
 
   return (
@@ -64,7 +87,6 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
           </Button>
           <Box sx={{ minWidth: 0, textAlign: 'center' }}>
             <Typography sx={{ fontWeight: 800, fontSize: 15, color: darkText }}>{start.format('D MMM')} – {end.format('D MMM YYYY')}</Typography>
-            <Typography aria-live="polite" sx={{ fontSize: 12.5, color: softText }}>{mine.length} assigned · {open.length} available</Typography>
           </Box>
           <Button variant="outlined" aria-label="Next week" onClick={() => onNavigate(moment(start).add(7, 'days').toDate())}
             sx={{ minWidth: 44, width: 44, height: 44, borderColor: '#DCE4EF', color: '#5222B8', p: 0 }}>
@@ -77,28 +99,28 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
         </Button>
       </Paper>
 
+      {!loading && !failed && <RosterSummary assignments={filtered} userId={userId} />}
       {loading ? (
         <Stack spacing={1.25} aria-label="Loading weekly assignments">
           {[1, 2, 3].map((item) => <Skeleton key={item} variant="rounded" height={102} sx={{ borderRadius: '12px' }} />)}
         </Stack>
       ) : (
         <Stack spacing={2.5}>
-          {sections.map((section) => (
+          {!failed && mine.length === 0 && (
+            <Paper role="status" variant="outlined" sx={{ p: 2, borderRadius: '14px', color: 'var(--ct-text-primary)', backgroundImage: 'linear-gradient(110deg, var(--ct-tone-cyan-bg), var(--ct-soft-primary))' }}>
+              <Stack direction="row" alignItems="center" gap={1}>
+                <CalendarTodayOutlinedIcon fontSize="small" />
+                <Typography fontWeight={600}>No shifts assigned this week</Typography>
+              </Stack>
+            </Paper>
+          )}
+          {sections.filter(section => section.items.length > 0).map((section) => (
             <Box component="section" aria-label={section.title} key={section.id}>
               <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={1} sx={{ mb: 0.4 }}>
                 <Typography component="h2" sx={{ color: darkText, fontWeight: 800, fontSize: 19, fontFamily: 'Outfit, sans-serif' }}>
                   {section.title}
                 </Typography>
-                <Chip size="small" label={section.items.length} sx={{ fontWeight: 800, bgcolor: section.id === 'open' ? '#FFF5E5' : '#F0EDFA', color: section.id === 'open' ? '#7B4800' : '#5222B8' }} />
               </Stack>
-              <Typography sx={{ color: softText, fontSize: 13, mb: 1.2, lineHeight: 1.45 }}>{section.description}</Typography>
-              {section.items.length === 0 ? (
-                <Paper variant="outlined" sx={{ borderColor: '#E3E9F3', borderStyle: 'dashed', borderRadius: '12px', px: 2, py: 2.25, boxShadow: 'none' }}>
-                  <Typography sx={{ color: softText, fontSize: 13.5 }}>
-                    {section.id === 'mine' ? 'No assigned shifts this week.' : section.id === 'request' ? 'No cover requests this week.' : 'No open team shifts this week.'}
-                  </Typography>
-                </Paper>
-              ) : (
                 <Stack spacing={1.1}>
                   {section.items.map((item) => {
                     const date = moment(item.slot_date, 'YYYY-MM-DD');
@@ -118,13 +140,13 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
                             </Typography>
                             <Typography sx={{ fontSize: 13.5, color: softText, mt: 0.35 }}>
                               {(item.shift_detail?.role_needed || 'Staff').replaceAll('_', ' ')}
-                              {startTime && endTime ? ' · ' + startTime + ' – ' + endTime : ''}
+                              {startTime && endTime ? ' · ' + formatSlotHours({ startTime, endTime }) : ''}
                             </Typography>
                             <PlannedBreakSummary value={item.slot_detail?.planned_breaks} legacyUnpaidMinutes={item.slot_detail?.planned_break_minutes} />
                             <Chip size="small" label={status} sx={{ mt: 1, height: 'auto', minHeight: 26, borderRadius: '7px', fontWeight: 750, bgcolor: section.id === 'open' ? '#FFF3DE' : section.id === 'request' ? '#E9F6FA' : '#F0EDFA', color: section.id === 'open' ? '#795000' : section.id === 'request' ? '#075B71' : '#5222B8', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 } }} />
                           </Box>
                         </Stack>
-                        <Button onClick={() => onSelect(item)} fullWidth variant={section.id === 'open' ? 'contained' : 'outlined'} endIcon={<ArrowForwardRoundedIcon />}
+                        {section.id !== 'history' && <Button onClick={() => onSelect(item)} fullWidth variant={section.id === 'open' ? 'contained' : 'outlined'} endIcon={<ArrowForwardRoundedIcon />}
                           aria-label={(section.id === 'open' ? 'Review claim for ' : 'Manage ') + (item.shift_detail?.pharmacy_name || 'shift') + ' ' + date.format('D MMM')}
                           sx={{
                             mt: 1.5, minHeight: 44, fontWeight: 800, textTransform: 'none', borderRadius: '9px',
@@ -133,12 +155,11 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
                               : { color: '#5222B8', borderColor: '#CBBBE8' }),
                           }}>
                           {section.id === 'open' ? 'View and claim' : section.id === 'request' ? 'Review request' : 'Manage shift'}
-                        </Button>
+                        </Button>}
                       </Paper>
                     );
                   })}
                 </Stack>
-              )}
             </Box>
           ))}
         </Stack>

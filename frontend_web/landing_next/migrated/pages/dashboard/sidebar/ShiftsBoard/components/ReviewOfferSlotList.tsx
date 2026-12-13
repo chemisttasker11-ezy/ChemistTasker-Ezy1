@@ -1,7 +1,7 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 import React from 'react';
 import { Paper, Stack, Typography } from '@mui/material';
 import { Shift } from '@chemisttasker/shared-core';
-import { formatDateLong } from '../utils/date';
 import { expandOfferSlotsForDisplay } from '../utils/shift';
 
 type ReviewOfferSlotListProps = {
@@ -33,10 +33,10 @@ const ReviewOfferSlotList: React.FC<ReviewOfferSlotListProps> = ({ offers, shift
                     >
                       <Stack spacing={0.5}>
                         <Typography variant="body2" fontWeight={600}>
-                          {slot.date ? formatDateLong(slot.date) : `Slot ${slotId ?? ''}`}
+                          {slot.date ? formatSlotDate(slot.date) : `Slot ${slotId ?? ''}`}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
-                          {(slot.proposedStartTime || slot.startTime || '').toString().slice(0, 5)} - {(slot.proposedEndTime || slot.endTime || '').toString().slice(0, 5)}
+                          {formatSlotHours({ startTime: slot.proposedStartTime || slot.startTime, endTime: slot.proposedEndTime || slot.endTime })}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">
                           Rate: {slot.proposedRate ?? slot.rate ?? 'N/A'}

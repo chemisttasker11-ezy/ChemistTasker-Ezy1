@@ -1,3 +1,4 @@
+import { formatSlotLabel, pharmacyZoneLabel } from '@chemisttasker/shared-core';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
@@ -11,14 +12,15 @@ const statusOf = (failure: unknown) => (failure as { status?: number } | null)?.
 const actionSize = { minHeight: 44, minWidth: 44 };
 const flow = { direction: { xs: 'column', sm: 'row' } as const, spacing: 1, useFlexGap: true, flexWrap: 'wrap' as const };
 
-export default function TeamCover(props: { pharmacyId: number; title?: string; onChanged?: () => void }) {
+export default function TeamCover(props: { pharmacyId: number; embedded?: boolean; title?: string; onChanged?: () => void }) {
   const { user } = useAuth();
   return <TeamCoverPanel key={`${user?.id}:${props.pharmacyId}`} {...props} dashboardPath={resolveDashboardPath(user?.role)} />;
 }
 
-export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashboard', title = 'Team cover' }: {
-  pharmacyId: number; title?: string; onChanged?: () => void; dashboardPath?: string;
+export function TeamCoverPanel({ pharmacyId, embedded = false, onChanged, dashboardPath = '/dashboard', title = 'Team cover' }: {
+  pharmacyId: number; embedded?: boolean; title?: string; onChanged?: () => void; dashboardPath?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const scope = useRef(createAsyncScope()).current;
   const pending = useRef(false), available = useRef(false);
   const [session] = useState(getSessionGeneration);
@@ -47,6 +49,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashbo
         return;
       }
       available.current = true;
+      if (result.requests.some(row => row.can_respond || row.can_invite || result.can_manage)) setExpanded(true);
       setBoard(result);
     } catch (failure) {
       if (!current()) return;
@@ -139,15 +142,21 @@ export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashbo
   }>Your session changed. Reload to check team cover.</Alert>;
 
   const disabled = busy || loading || reviewing !== null;
+  const count = board?.requests.length ?? 0;
+  const disclosure = embedded && !loading && !notice && (!issue || issue.kind === 'unavailable');
+  const show = !disclosure || expanded;
   return <Paper component="section" aria-label="Team cover requests" variant="outlined"
     sx={{ px: { xs: 2, md: 2.5 }, py: 2, mb: 2, borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' }}>
     <Stack spacing={1.5} sx={{ minWidth: 0 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1}>
+      <Stack direction={embedded ? 'row' : { xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={embedded ? 'center' : { xs: 'flex-start', sm: 'center' }} gap={1}>
         <Typography component="h2" variant="h6" ref={sectionTitle} tabIndex={-1}
-          sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, outlineColor: 'var(--ct-accent-strong)' }}>{title}</Typography>
-        {board && <Button variant="outlined" disabled={disabled} onClick={reload} sx={actionSize}>Refresh team cover</Button>}
+          sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, outlineColor: 'var(--ct-accent-strong)' }}>{title}{embedded && count > 0 ? ` · ${count}` : ''}</Typography>
+        {disclosure && <Button aria-expanded={expanded} aria-label={expanded ? 'Hide team cover' : 'Show team cover'}
+          disabled={disabled || !!approve || !!preview} onClick={() => setExpanded(!expanded)} sx={actionSize}>{expanded ? 'Hide' : 'Show'}</Button>}
+        {!embedded && board && <Button variant="outlined" disabled={disabled} onClick={reload} sx={actionSize}>Refresh team cover</Button>}
       </Stack>
-      <Typography variant="body2" color="text.secondary">A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.</Typography>
+      {show && <>
+      {(!embedded || count > 0) && <Typography variant="body2" color="text.secondary">A colleague can take a shift once a manager approves. Until then, it stays with whoever is rostered.</Typography>}
       {loading && <Stack role="status" direction="row" alignItems="center" gap={1.25}><CircularProgress size={18} aria-hidden="true" />Loading team cover…</Stack>}
       {issue && <Alert severity={issue.kind === 'offline' ? 'warning' : 'error'} sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
         <Stack alignItems="flex-start" spacing={0.75}>
@@ -158,15 +167,19 @@ export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashbo
       </Alert>}
       {notice && <Alert severity="success" role="status">{notice}</Alert>}
       {board && <>
-        <Box sx={{ minWidth: 0 }}>
+        {embedded && <Stack direction="row" flexWrap="wrap" alignItems="center" justifyContent="space-between">
           <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{board.pharmacy_name}</Typography>
-          <Typography variant="body2" color="text.secondary">{board.worker_publication_enabled ? 'Workers can share their requests with this pharmacy’s team.' : 'A roster manager controls sharing and invitations for this pharmacy.'} Outside cover uses the existing posted shift review.</Typography>
-        </Box>
+          <Button disabled={disabled} onClick={reload} sx={actionSize}>Refresh team cover</Button>
+        </Stack>}
+        {!embedded && <Box sx={{ minWidth: 0 }}>
+          <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{board.pharmacy_name}</Typography>
+          <Typography variant="body2" color="text.secondary">{board.worker_publication_enabled ? 'Your team here can see shared cover requests.' : 'Roster managers choose who sees cover requests here.'}</Typography>
+        </Box>}
         {!board.requests.length && <Typography role="status">No pending team cover requests.</Typography>}
         {board.requests.map(row => <Box component="article" aria-label={`Cover request from ${row.requester_name}`} key={row.id}
           sx={{ pt: 1.75, borderTop: '1px solid var(--ct-border-color)', overflowWrap: 'anywhere' }}><Stack spacing={1.1}>
           <Typography component="h3" fontWeight={600}>{row.requester_name} · {row.kind === 'SWAP' ? 'Named colleague request' : 'Cover request'}</Typography>
-          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{row.date} · {row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.timezone} · {row.role.replaceAll('_', ' ')}</Typography>
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{formatSlotLabel({ date: row.date, startTime: row.start_time, endTime: row.end_time })} · {pharmacyZoneLabel(row.timezone)} time · {row.role.replaceAll('_', ' ')}</Typography>
           {row.request_timing?.message && <Alert severity="warning">{row.request_timing.message}</Alert>}
           {row.note && <Typography variant="body2">{row.note}</Typography>}
           <Typography variant="caption" color="text.secondary">{row.team_visible ? 'Shared with the internal pharmacy team' : 'Visible to the requester, managers and invited colleagues'}</Typography>
@@ -191,7 +204,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashbo
           {reviewing === row.id && <Typography role="status" variant="body2">Checking cover terms…</Typography>}
           {preview?.request_id === row.id && <Alert severity="info" role="region" aria-label="Cover commitment"><Stack spacing={1} alignItems="flex-start">
             <Typography component="h4" fontWeight={600} ref={reviewTitle} tabIndex={-1}>Review your cover commitment</Typography>
-            <Typography>{preview.snapshot.pharmacy_name} · {preview.snapshot.date} · {preview.snapshot.start_time.slice(0, 5)}–{preview.snapshot.end_time.slice(0, 5)} · {preview.snapshot.timezone}</Typography>
+            <Typography>{preview.snapshot.pharmacy_name} · {formatSlotLabel({ date: preview.snapshot.date, startTime: preview.snapshot.start_time, endTime: preview.snapshot.end_time })} · {pharmacyZoneLabel(preview.snapshot.timezone)} time</Typography>
             {teamCoverTerms(preview).map(line => <Typography key={line} variant="body2">{line}</Typography>)}
             <Typography variant="body2">Your response is for this reviewed occurrence. Manager approval is still required.</Typography>
             <Button variant="contained" disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.respond(row.id, 'ACCEPTED', preview.version), 'Cover accepted. Waiting for manager approval.')}>Accept cover and my terms</Button>
@@ -201,6 +214,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashbo
             <Stack {...flow}><Button disabled={disabled} sx={actionSize} onClick={() => setApprove(null)}>Keep pending</Button><Button disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.approve(approve.request, approve.target), 'Replacement approved. Review and republish the roster change.')}>Confirm replacement approval</Button></Stack>
           </Stack></Alert>}
         </Stack></Box>)}
+      </>}
       </>}
     </Stack>
   </Paper>;

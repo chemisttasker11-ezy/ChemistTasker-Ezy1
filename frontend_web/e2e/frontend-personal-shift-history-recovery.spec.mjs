@@ -151,7 +151,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     completeRetry();
     const card = scope(page).getByRole('article', { name: 'Harbour Crest Community Pharmacy' });
     await expect(card.getByText('18 Nov 2026', { exact: true })).toBeVisible();
-    await expect(card.getByText('09:00 – 17:00', { exact: true })).toBeVisible();
+    await expect(card.getByText('9:00 AM – 5:00 PM', { exact: true })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Create invoice' })).toBeVisible();
     await expect(scope(page)).toBeFocused();
     await expect(page).toHaveURL(appPath);
@@ -169,7 +169,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     if (populated) {
       const card = page.getByRole('article', { name: 'Harbour Crest Community Pharmacy' });
       await expect(card.getByText('18 Nov 2026', { exact: true })).toBeVisible();
-      await expect(card.getByText('09:00 – 17:00', { exact: true })).toBeVisible();
+      await expect(card.getByText('9:00 AM – 5:00 PM', { exact: true })).toBeVisible();
       await expect(card.getByRole('button', { name: 'Create invoice' })).toBeVisible();
       await expect(empty(page)).toHaveCount(0);
     } else {

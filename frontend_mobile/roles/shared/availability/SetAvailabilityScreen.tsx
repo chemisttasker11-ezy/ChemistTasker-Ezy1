@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -1198,9 +1199,9 @@ export function SetAvailabilityInner() {
           regularEntries.map((item) => (
             <Surface key={item.id} style={styles.slotItem} elevation={1}>
               <View style={styles.flex}>
-                <Text style={styles.slotTitle}>{`${item.date} - ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}</Text>
+                <Text style={styles.slotTitle}>{formatSlotLabel(item)}</Text>
                 {item.isRecurring ? (
-                  <Text style={styles.slotMeta}>{`Repeats on ${(item.recurringDays || []).map((d) => weekDays[d]?.label || '').filter(Boolean).join(', ')} until ${item.recurringEndDate}`}</Text>
+                  <Text style={styles.slotMeta}>{`Repeats on ${(item.recurringDays || []).map((d) => weekDays[d]?.label || '').filter(Boolean).join(', ')}${item.recurringEndDate ? ` until ${formatSlotDate(item.recurringEndDate)}` : ''}`}</Text>
                 ) : null}
                 {item.notifyNewShifts ? <Text style={[styles.slotMeta, styles.slotMetaSuccess]}>Notifications on for matching public shifts</Text> : null}
                 {item.notes ? <Text style={styles.slotMeta}>{item.notes}</Text> : null}
@@ -1215,7 +1216,7 @@ export function SetAvailabilityInner() {
                 testID={`availability-slot-delete-${item.id}`}
                 textColor={colors.danger}
                 disabled={isBusy || controller.isBusy || Boolean(pendingDeleteTarget)}
-                accessibilityLabel={`Delete ${item.isRecurring ? 'repeating ' : ''}slot ${item.date || ''} ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}
+                accessibilityLabel={`Delete ${item.isRecurring ? 'repeating ' : ''}slot ${formatSlotLabel(item)}`}
                 onPress={() => handleRequestDelete(item)}
               >
                 Delete
@@ -1425,11 +1426,7 @@ export function SetAvailabilityInner() {
         title="Delete availability slot?"
         body={
           pendingDeleteTarget?.slot
-            ? `Are you sure you want to delete this availability slot?\n\n${formatSlotEnAuDate(pendingDeleteTarget.slot.date)} · ${
-                pendingDeleteTarget.slot.isAllDay
-                  ? 'All Day'
-                  : `${pendingDeleteTarget.slot.startTime} – ${pendingDeleteTarget.slot.endTime}`
-              }${
+            ? `Are you sure you want to delete this availability slot?\n\n${formatSlotLabel(pendingDeleteTarget.slot)}${
                 pendingDeleteTarget.slot.isRecurring
                   ? `\nRepeats on ${(pendingDeleteTarget.slot.recurringDays || []).map((d) => weekDays[d]?.label || '').filter(Boolean).join(', ')}${
                       pendingDeleteTarget.slot.recurringEndDate ? ` until ${formatSlotEnAuDate(pendingDeleteTarget.slot.recurringEndDate)}` : ''

@@ -1,3 +1,4 @@
+import { formatSlotDate } from '@chemisttasker/shared-core';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import { availabilityDateOffValues, availabilityToday, isSavedDateOff,
@@ -107,12 +108,12 @@ export default function AvailabilityDatesOffPanel({
     {readStatus !== 'denied' && pending.current && <Button onClick={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
     {ready && !rows.length && <Typography>No dates off saved.</Typography>}
     {blockedRevision !== readRevision && rows.map(row => <Stack key={row.id} direction="row" spacing={1} alignItems="center">
-      <Typography>{row.date}</Typography>
-      <Button aria-label={`Remove date off ${row.date}`} disabled={busy || !ready || !row.updatedAt || Boolean(pending.current)}
+      <Typography>{formatSlotDate(row.date)}</Typography>
+      <Button aria-label={`Remove date off ${formatSlotDate(row.date)}`} disabled={busy || !ready || !row.updatedAt || Boolean(pending.current)}
         onClick={() => { if (mayWrite() && !writing && !pending.current) setTarget(row); }}>Remove</Button>
     </Stack>)}
     {ready && target && <Stack spacing={1} role="group" aria-label="Confirm removing date off">
-      <Typography>Remove {target.date} as a date off? Your saved regular hours will apply again.</Typography>
+      <Typography>Remove {formatSlotDate(target.date)} as a date off? Your saved regular hours will apply again.</Typography>
       <Button onClick={remove} disabled={busy || !ready || Boolean(pending.current)}>Confirm remove date off</Button>
       <Button onClick={() => setTarget(null)} disabled={busy || Boolean(pending.current)}>Keep date off</Button>
     </Stack>}

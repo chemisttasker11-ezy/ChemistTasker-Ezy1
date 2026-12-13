@@ -25,3 +25,11 @@ test('menu, search and native aliases agree without relabelling unrelated action
   assert.equal(destinationSpotName('/owner/post-shift'), 'post-shift');
   for (const path of ['/pay', '/profile/ratings', '/attendance/clock', '/logout', '/search', '/notifications', '/invoice/new']) assert.equal(destinationSpotName(path), null);
 });
+
+test('shift discovery keeps the Rx bag and replaces the clock with a lens', () => {
+  const search = destinationSpots['find-work'].shapes;
+  const shifts = destinationSpots['shift-center'].shapes;
+  assert.deepEqual(search.slice(0, 3), shifts.slice(0, 3));
+  assert.notDeepEqual(search.slice(3), shifts.slice(3));
+  for (const path of ['find-work', 'browse-shifts', 'search-shifts']) assert.equal(destinationSpotName(path), 'find-work');
+});

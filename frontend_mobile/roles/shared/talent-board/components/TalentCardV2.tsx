@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
 import { skillEvidenceState, skillLabel } from '@chemisttasker/shared-core';
 import React, { useState } from 'react';
@@ -11,32 +12,6 @@ import { Candidate } from '../types';
 
 import { ReportButton } from '../../skills/ReportButton';
 import { colors, themed } from '@/constants/tokens';
-const formatAuSlotDate = (date: string) => {
-  const d = new Date(`${date}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return date;
-  return d.toLocaleDateString('en-AU', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-};
-
-const formatAuSlotTime = (time?: string | null) => {
-  if (!time) return '';
-  const [hourRaw, minuteRaw] = String(time).slice(0, 5).split(':').map(Number);
-  if (!Number.isFinite(hourRaw) || !Number.isFinite(minuteRaw)) return String(time);
-  const d = new Date(2000, 0, 1, hourRaw, minuteRaw);
-  return d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true });
-};
-
-const formatSlotTimeRange = (slot: { startTime?: string | null; endTime?: string | null; isAllDay?: boolean }) => {
-  if (slot.isAllDay) return 'All day';
-  const start = formatAuSlotTime(slot.startTime);
-  const end = formatAuSlotTime(slot.endTime);
-  return start && end ? `${start} - ${end}` : 'Time not set';
-};
-
 export default function TalentCardV2({
   candidate,
   onViewCalendar,
@@ -140,11 +115,11 @@ export default function TalentCardV2({
                   <View key={`${slot.date}-${slot.startTime}-${index}`} style={styles.slotRow}>
                     <MaterialCommunityIcons name="map-marker-outline" size={16} color={colors.accent} style={{ marginTop: 1 }} />
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.slotDate}>{formatAuSlotDate(slot.date)}</Text>
+                      <Text style={styles.slotDate}>{formatSlotDate(slot.date)}</Text>
                       <View style={styles.slotTimeRow}>
                         <MaterialCommunityIcons name="clock-outline" size={13} color={colors.textSubtle} />
                         <Text style={styles.slotTime}>
-                          {formatSlotTimeRange(slot)}
+                          {formatSlotHours(slot)}
                         </Text>
                       </View>
                     </View>

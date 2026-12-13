@@ -92,7 +92,7 @@ test('pharmacist location outage does not look empty and retries into the reques
     expect(trace.assignments).toEqual([]);
     release();
     await expect(page.getByRole('tab', { name: BETA.name, selected: true })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'My weekly roster agenda' }).getByText(/09:15 – 10:45/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'My weekly roster agenda' }).getByText(/9:15 AM – 10:45 AM/)).toBeVisible();
     expect(trace.locations).toEqual(['', '']);
     expect(trace.assignments).toEqual([['102', WEEK, '2026-12-13']]);
     await expect(page).toHaveURL(url => url.pathname + url.search === path);
@@ -149,5 +149,68 @@ test('healthy roster retains its selected pharmacy and live calendar content', a
   }
   expect(trace.locations).toEqual(['']);
   expect(trace.assignments).toEqual([['102', WEEK, '2026-12-13']]);
+  expect(trace.writes).toEqual([]);
+});
+
+test('an empty week shows one message and keeps optional team cover separate', async ({ page }) => {
+  await page.setViewportSize({width: 390, height: 850});
+  const trace = await fixture(page, roleUsers.otherstaff, route => json(route, [ALPHA, BETA]));
+  await page.route('**/attendance/roster/team-cover/**', route => json(route, {}, 403));
+  await page.route('**/pharmacy-unavailability/teams/', route => json(route, [{ ...ALPHA, timezone: 'Australia/Brisbane' }]));
+  await page.route('**/pharmacy-unavailability/?**', route => json(route, []));
+  await page.goto(roleUrl('otherstaff') + '?pharmacy=101');
+  const agenda = page.getByRole('region', { name: 'My weekly roster agenda' });
+  await expect(agenda.getByText('No shifts assigned this week')).toBeVisible();
+  await expect(agenda.getByRole('heading')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'My unavailable times' })).toBeVisible();
+  await expect(page.getByText('Unavailable date')).toHaveCount(0);
+  await expect(agenda.getByText(/0 assigned|0 available/)).toHaveCount(0);
+  await expect(page.getByText(/Team cover isn’t available/)).toHaveCount(0);
+  await expect(agenda.getByRole('group', { name: 'Weekly roster summary' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show team cover', exact: true }).click();
+  await expect(page.getByText(/Team cover isn’t available/)).toBeVisible();
+  expect(trace.writes).toEqual([]);
+});
+
+test('weekly counts and actionable team cover stay separate when collapsed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const trace = await fixture(page, roleUsers.pharmacist, route => json(route, [BETA]));
+  await page.route('**/attendance/roster/team-cover/**', route => json(route, {
+    pharmacy_id: BETA.id, pharmacy_name: BETA.name, can_manage: false, worker_publication_enabled: false,
+    requests: [{ id: 72, assignment_id: 28, requester_name: 'Sofia', own: false, kind: 'COVER',
+      date: WEEK, start_time: '09:00:00', end_time: '17:00:00', role: 'PHARMACIST', timezone: 'Australia/Sydney',
+      status: 'PENDING', team_visible: false, can_invite: false, can_respond: true, candidates: [], invitations: [] }],
+  }));
+  await page.goto(roleUrl('pharmacist') + '?pharmacy=102');
+  const summary = page.getByRole('group', { name: 'Weekly roster summary' });
+  await expect(summary).toHaveText('Assigned · 1');
+  const cover = page.getByRole('region', { name: 'Team cover requests' });
+  await expect(cover).toContainText('Team cover · 1');
+  await expect(cover).toContainText('once a manager approves');
+  await expect(cover).toContainText('Mon, 7 Dec 2026 · 9:00 AM – 5:00 PM · Sydney time');
+  await expect(cover).toContainText('invited colleagues');
+  await cover.getByRole('button', { name: 'Hide team cover' }).click();
+  await expect(cover.getByText(/Sofia/)).toHaveCount(0);
+  await expect(summary).toHaveText('Assigned · 1');
+  await cover.getByRole('button', { name: 'Show team cover' }).click();
+  await expect(cover.getByText(/Sofia/)).toBeVisible();
+  expect(trace.writes).toEqual([]);
+});
+
+test('released assignments stay in history with no active count or manage action', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const trace = await fixture(page, roleUsers.pharmacist, route => json(route, [BETA]));
+  await page.route('**/roster-worker/?**', route => json(route, [{
+    id: 301, slot_date: WEEK, user: roleUsers.pharmacist.id, slot: 302, shift: 303,
+    cover_released_at: '2026-12-06T12:00:00Z',
+    user_detail: { id: roleUsers.pharmacist.id, first_name: 'Fixture', last_name: 'Worker' },
+    slot_detail: { id: 302, date: WEEK, start_time: '09:15:00', end_time: '10:45:00' },
+    shift_detail: { id: 303, pharmacy_name: BETA.name, role_needed: 'PHARMACIST', visibility: 'PRIVATE' },
+  }]));
+  await page.goto(roleUrl('pharmacist') + '?pharmacy=102');
+  const agenda = page.getByRole('region', { name: 'My weekly roster agenda' });
+  await expect(agenda.getByText('Released for cover')).toBeVisible();
+  await expect(agenda.getByRole('group', { name: 'Weekly roster summary' })).toHaveCount(0);
+  await expect(agenda.getByRole('button', { name: /Manage/ })).toHaveCount(0);
   expect(trace.writes).toEqual([]);
 });

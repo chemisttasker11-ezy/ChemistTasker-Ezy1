@@ -1,3 +1,4 @@
+import { formatSlotLabel, formatSlotClock } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Button, Chip, Dialog, Portal, Text } from 'react-native-paper';
@@ -24,7 +25,6 @@ import {
   ActionButtons,
   ChoiceChips,
   DataRow,
-  EmptyState,
   Field,
   InfoNote,
   MetricGrid,
@@ -40,7 +40,7 @@ import { PublishedRosterNotice } from '@/features/parity/PublishedRosterNotice';
 import { PharmacyUnavailability } from '@/features/workforce/PharmacyUnavailability';
 import { TeamCover } from '@/features/workforce/TeamCover';
 import { ownRosterAssignments } from '@/roles/shared/dashboard/workerHomeLogic';
-import { roleWord, timeRange } from '@/roles/shared/dashboard/managerHomeLogic';
+import { roleWord } from '@/roles/shared/dashboard/managerHomeLogic';
 import { colors, themed } from '@/constants/tokens';
 
 const addDays = (value: string, days: number) => {
@@ -527,7 +527,14 @@ function MyRosterScreenInner({
     }
   };
 
+  const openCount = openShifts.reduce((count, shift) => count + openShiftSlots(shift).length, 0);
+  const assignedCount = assignments.filter(row => !row.coverReleasedAt && !row.cover_released_at).length;
   const pendingRequests = requests.filter((row) => String(row?.status || '').toUpperCase() === 'PENDING');
+  const summary = [
+    { label: 'Assigned', value: assignedCount },
+    { label: 'Open shifts', value: openCount, tone: 'warning' as const },
+    { label: 'My pending requests', value: pendingRequests.length, tone: 'warning' as const },
+  ].filter(item => item.value > 0);
   const selectedPharmacy = pharmacies.find((row) => pharmacyIdOf(row) === pharmacyId);
   const coverTiming = workerRequestTimingState(edit?.type === 'cover'
     ? edit.existing?.requestTiming || edit.assignment?.requestTiming || edit.assignment?.request_timing : undefined, timingNow);
@@ -537,7 +544,6 @@ function MyRosterScreenInner({
   return (
     <ParityPage
       title="My roster"
-      subtitle="Your assigned shifts, leave and cover requests, and open roster slots."
       loading={workspaceLoading || (scopedPharmacyId === undefined && pharmacyLoad === 'loading')}
       error={error}
       onRefresh={refresh}
@@ -573,7 +579,7 @@ function MyRosterScreenInner({
       ) : null}
 
       {scopedPharmacyId === undefined && pharmacyLoad === 'ready' && pharmacies.length > 1 ? (
-        <Section title="Pharmacy" description="Choose the pharmacy roster you want to review.">
+        <Section title="Pharmacy">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {pharmacies.map((row) => {
               const id = pharmacyIdOf(row);
@@ -587,7 +593,7 @@ function MyRosterScreenInner({
 
       {showWeek ? (
         <View ref={weekPickerRef} {...webFocusRegion("Roster week")}>
-          <Section title="Week">
+          <Section title="Roster week">
             <DatePickerInput
               locale="en-AU"
               label="Week starting"
@@ -596,7 +602,6 @@ function MyRosterScreenInner({
               inputMode="start"
               disabled={busy}
             />
-            <Text>{dateFromIso(weekStart)?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
           </Section>
         </View>
       ) : null}
@@ -606,7 +611,6 @@ function MyRosterScreenInner({
           <ContentState
             kind="error"
             title="Couldn’t load this week"
-            description="Reload to check shifts and cover requests for this week."
             actionLabel="Reload this week"
             onAction={reloadWeek}
             compact
@@ -623,76 +627,75 @@ function MyRosterScreenInner({
         </>
       ) : null}
 
-      {pharmacyId && showWeek && rosterLoad !== 'ready' ? <TeamCover pharmacyId={pharmacyId} /> : null}
       {showWeek && rosterLoad === 'ready' ? <>
+      {summary.length > 0 ? <MetricGrid reflowText minItemWidth={120} items={summary} /> : null}
+      {assignments.length ? (
+        <Section title={assignedCount ? "My shifts" : "Shift history"}>
+          {assignments.map((row, index) => {
+            const leave = assignmentLeave(row);
+            const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
+            const leaveStatus = String(leave?.status || '').toUpperCase();
+            return (
+              <View key={row.id ?? index} style={{ gap: 8 }}>
+                <DataRow
+                  title={roleWord(assignmentRole(row))}
+                  subtitle={`${formatSlotLabel({ date: assignmentDate(row), startTime: assignmentStart(row), endTime: assignmentEnd(row) })}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${formatSlotClock(plan.startTime)}`).join('')}`}
 
-      <MetricGrid reflowText minItemWidth={140} items={[
-        { label: 'Assigned', value: assignments.length },
-        { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'primary' },
-        { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'primary' },
-      ]} />
+                  status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
+                />
+                {!retained && <ActionButtons>
+                  <Button compact mode="outlined" onPress={() => openLeave(row)}>
+                    {leave ? 'Manage leave' : 'Request leave'}
+                  </Button>
+                  <Button compact mode="outlined" onPress={() => openCover(row)}>
+                    Request cover
+                  </Button>
+                </ActionButtons>}
+              </View>
+            );
+          })}
+        </Section>
+      ) : (
+        <ContentState kind="empty" title="No shifts assigned this week" compact />
+      )}
 
-      <Section title="My assigned shifts">
-        {assignments.length ? assignments.map((row, index) => {
-          const leave = assignmentLeave(row);
-          const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
-          const leaveStatus = String(leave?.status || '').toUpperCase();
-          return (
-            <View key={row.id ?? index} style={{ gap: 8 }}>
+      {openCount > 0 ? (
+        <Section title="Open shifts">
+          {openShifts.flatMap((shift) =>
+            openShiftSlots(shift).map((slot: any) => (
               <DataRow
-                title={roleWord(assignmentRole(row))}
-                subtitle={`${dateFromIso(assignmentDate(row))?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) ?? assignmentDate(row)} · ${timeRange(assignmentStart(row), assignmentEnd(row)).replace('-', '–')}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
-
-                status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover · retained history') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
+                key={`${shift.id}-${slot.id}`}
+                title={replaceUnderscore(shift.roleNeeded ?? shift.role_needed ?? 'Open shift')}
+                subtitle={formatSlotLabel({ date: slot.date ?? slot.slotDate, startTime: slot.startTime ?? slot.start_time, endTime: slot.endTime ?? slot.end_time })}
+                status="Open"
+                onPress={() => setEdit({ type: 'claim', shift, slot })}
               />
-              {!retained && <ActionButtons>
-                <Button compact mode="outlined" onPress={() => openLeave(row)}>
-                  {leave ? 'Manage leave' : 'Request leave'}
-                </Button>
-                <Button compact mode="outlined" onPress={() => openCover(row)}>
-                  Request cover
-                </Button>
-              </ActionButtons>}
-            </View>
-          );
-        }) : <EmptyState title="No assigned shifts" body="You have no assigned roster shifts at this pharmacy for the selected week." />}
-      </Section>
+            ))
+          )}
+        </Section>
+      ) : null}
 
-      <TeamCover pharmacyId={pharmacyId!} />
-
-      <Section title="Open roster slots" description="Claim an unassigned slot at this pharmacy without leaving the roster context.">
-        {openShifts.length ? openShifts.flatMap((shift) =>
-          openShiftSlots(shift).map((slot: any) => (
-            <DataRow
-              key={`${shift.id}-${slot.id}`}
-              title={replaceUnderscore(shift.roleNeeded ?? shift.role_needed ?? 'Open shift')}
-              subtitle={`${slot.date ?? slot.slotDate ?? 'Date'} · ${slot.startTime ?? slot.start_time ?? '—'}–${slot.endTime ?? slot.end_time ?? '—'}`}
-              status="Open"
-              onPress={() => setEdit({ type: 'claim', shift, slot })}
-            />
-          ))
-        ) : <EmptyState title="No open roster slots" body="There are no unassigned slots for this pharmacy and week." />}
-      </Section>
-
-      <Section title="Pending cover requests" description="Pending requests can be updated or cancelled until a manager acts on them.">
-        {pendingRequests.length ? pendingRequests.map((request) => {
-          const syntheticAssignment = {
-            role: request.role,
-            slotDate: request.slotDate,
-            startTime: request.startTime,
-            endTime: request.endTime,
-          };
-          return (
-            <DataRow
-              key={request.id}
-              title={replaceUnderscore(request.role || 'Cover request')}
-              subtitle={`${request.slotDate ?? ''} · ${request.startTime ?? ''}–${request.endTime ?? ''}`}
-              status={replaceUnderscore(request.status || 'PENDING')}
-              onPress={() => openCover(syntheticAssignment, request)}
-            />
-          );
-        }) : <EmptyState title="No pending cover requests" body="Cover requests submitted from your assigned shifts will appear here." />}
-      </Section>
+      {pendingRequests.length ? (
+        <Section title="My cover requests">
+          {pendingRequests.map((request) => {
+            const syntheticAssignment = {
+              role: request.role,
+              slotDate: request.slotDate,
+              startTime: request.startTime,
+              endTime: request.endTime,
+            };
+            return (
+              <DataRow
+                key={request.id}
+                title={replaceUnderscore(request.role || 'Cover request')}
+                subtitle={formatSlotLabel({ date: request.slotDate, startTime: request.startTime, endTime: request.endTime })}
+                status={replaceUnderscore(request.status || 'PENDING')}
+                onPress={() => openCover(syntheticAssignment, request)}
+              />
+            );
+          })}
+        </Section>
+      ) : null}
 
       <Portal>
         <Dialog visible={edit?.type === 'leave'} onDismiss={() => !busy && setEdit(null)}>
@@ -741,9 +744,9 @@ function MyRosterScreenInner({
         </Dialog>
 
         <Dialog visible={edit?.type === 'claim'} onDismiss={() => !busy && setEdit(null)}>
-          <Dialog.Title>Claim open roster slot?</Dialog.Title>
+          <Dialog.Title>Claim this shift?</Dialog.Title>
           <Dialog.Content>
-            <Text variant="bodyMedium">This uses the same claim action as the web roster and will assign the selected open slot if it is still available.</Text>
+            <Text variant="bodyMedium">If it’s still available, this shift will be added to your roster.</Text>
           </Dialog.Content>
           <Dialog.Actions>
             <Button disabled={busy} onPress={() => setEdit(null)}>Cancel</Button>
@@ -752,6 +755,7 @@ function MyRosterScreenInner({
         </Dialog>
       </Portal>
       </> : null}
+      {pharmacyId && showWeek ? <TeamCover pharmacyId={pharmacyId} embedded /> : null}
     </ParityPage>
   );
 }

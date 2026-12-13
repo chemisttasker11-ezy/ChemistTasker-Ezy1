@@ -56,7 +56,7 @@ import {
   ALL_STAFF,
 } from './RosterWorkerPage.model';
 import RosterWorkerDialogs from './RosterWorkerDialogs';
-import RosterWorkerAgenda from '../../../components/roster/RosterWorkerAgenda';
+import RosterWorkerAgenda, { RosterSummary } from '../../../components/roster/RosterWorkerAgenda';
 import RosterWorkerAcknowledgements from '../../../components/roster/RosterWorkerAcknowledgements';
 import PharmacyUnavailability from '../../../features/workforce/PharmacyUnavailability';
 import TeamCover from '../../../features/workforce/TeamCover';
@@ -688,6 +688,7 @@ const handleSubmitLeaveRequest = async () => {
           if (a.leave_request) {
             title = `${title} (Leave: ${a.leave_request.status})`;
           }
+          if (a.cover_released_at) title = 'Released for cover · ' + title;
           if (a.origin?.label) {
             title = `${title} • ${a.origin.label}`;
           }
@@ -746,12 +747,12 @@ const handleSubmitLeaveRequest = async () => {
   if (isPageLoading) {
     return (
       <Box sx={{ width: '100%', minWidth: 0 }}>
-        <PageHeader title="My roster" subtitle="See your next shifts, manage requests and find team cover." />
+        <PageHeader title="My roster" />
         <RosterPageSkeleton />
       </Box>
     );
   }
-  const header = <PageHeader title="My roster" subtitle="See your next shifts, manage requests and find team cover." />;
+  const header = <PageHeader title="My roster" />;
   const openMemberships = () => navigate(user?.role === 'OTHER_STAFF'
     ? '/dashboard/otherstaff/memberships'
     : '/dashboard/pharmacist/memberships');
@@ -811,7 +812,6 @@ const handleSubmitLeaveRequest = async () => {
       </Tabs>
       <RosterWorkerAcknowledgements pharmacyId={selectedPharmacyId} calendarDate={calendarDate} />
       <PharmacyUnavailability key={`${currentUserId}:${selectedPharmacyId}`} pharmacyId={selectedPharmacyId} />
-      <TeamCover pharmacyId={selectedPharmacyId} />
       <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 2.5 }}>
         <ToggleButtonGroup fullWidth exclusive size="small" value={mobileRosterView} onChange={(_, next: 'AGENDA' | 'CALENDAR' | null) => { if (next) setMobileRosterView(next); }} aria-label="Choose roster view" sx={{ bgcolor: 'var(--ct-subtle-bg)', borderRadius: '10px', p: 0.5, '& .MuiToggleButton-root': { flex: 1, minHeight: 44, border: 0, borderRadius: '8px !important', fontWeight: 600, textTransform: 'none', color: 'var(--ct-text-secondary)', '&.Mui-selected': { bgcolor: 'var(--ct-surface-bg)', color: 'var(--ct-accent-strong)', boxShadow: '0 2px 8px rgba(6,18,58,.08)' } } }}>
           <ToggleButton value="AGENDA">My agenda</ToggleButton>
@@ -826,8 +826,10 @@ const handleSubmitLeaveRequest = async () => {
           onNavigate={setCalendarDate}
           onSelect={(assignment) => handleSelectEvent({ resource: assignment })}
           loading={isAssignmentsLoading}
+          failed={Boolean(rosterError)}
         />
       </Box>
+      <TeamCover pharmacyId={selectedPharmacyId} embedded />
       <Box sx={{
         display: { xs: mobileRosterView === 'CALENDAR' ? 'flex' : 'none', md: 'flex' },
         justifyContent: 'space-between',
@@ -859,11 +861,21 @@ const handleSubmitLeaveRequest = async () => {
               </Select>
           </FormControl>
       </Box>
-      <Typography variant="body2" sx={{ mb: 2, display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' }, color: 'var(--ct-text-secondary)', lineHeight: 1.6 }}>
-        {!isAssignmentsLoading && calendarEvents.length === 0
-          ? 'No published shifts in this period. Use Next to look ahead.'
-          : 'Select your shift to request leave or cover, or an open shift to claim it.'}
-      </Typography>
+      {!isAssignmentsLoading && !rosterError && calendarView === 'week' && (
+        <Box sx={{ display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' } }}>
+          <RosterSummary assignments={calendarEvents.map(event => event.resource)} userId={currentUserId} />
+        </Box>
+      )}
+      {!isAssignmentsLoading && !rosterError && calendarEvents.some(event => !event.resource.cover_released_at) && (
+        <Typography variant="body2" sx={{ mb: 2, display: { xs: 'none', md: 'block' }, color: 'var(--ct-text-secondary)' }}>
+          Select a shift to ask for leave or cover, or to claim an open one.
+        </Typography>
+      )}
+      {!isAssignmentsLoading && !rosterError && calendarEvents.length === 0 && (
+        <Typography role="status" variant="body2" sx={{ mb: 2, display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' }, color: 'var(--ct-text-secondary)' }}>
+          {roleFilters.includes(ALL_STAFF) ? 'No shifts on this calendar.' : 'No shifts match these roles.'}
+        </Typography>
+      )}
       <Box sx={{
         display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' },
         position: 'relative',

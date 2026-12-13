@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 // ReviewCounterOfferDialog - Mobile React Native version
 // Dialog for reviewing counter offer details
 
@@ -7,7 +8,6 @@ import { Shift } from '@chemisttasker/shared-core';
 import { BottomSheet, Button, ContentState } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { useReviewOfferDisplay } from '../hooks/useReviewOfferDisplay';
-import { formatDateLong } from '../utils/date';
 import { expandOfferSlotsForDisplay } from '../utils/shift';
 
 type ReviewCounterOfferDialogProps = {
@@ -60,8 +60,8 @@ const ReviewCounterOfferDialog: React.FC<ReviewCounterOfferDialogProps> = ({
                                             const slotId = slot.slotId ?? slot.id;
                                             return (
                                                 <View key={slot.__displayKey ?? slotId ?? slotIdx} style={styles.slotCard}>
-                                                    <Text style={styles.slotDate}>{slot.date ? formatDateLong(slot.date) : `Slot ${slotId ?? ''}`}</Text>
-                                                    <Text style={styles.slotMeta}>{(slot.proposedStartTime || slot.startTime || '').toString().slice(0, 5)} - {(slot.proposedEndTime || slot.endTime || '').toString().slice(0, 5)}</Text>
+                                                    <Text style={styles.slotDate}>{slot.date ? formatSlotDate(slot.date) : `Slot ${slotId ?? ''}`}</Text>
+                                                    <Text style={styles.slotMeta}>{formatSlotHours({ startTime: slot.proposedStartTime || slot.startTime, endTime: slot.proposedEndTime || slot.endTime })}</Text>
                                                     <Text style={styles.slotMeta}>Rate: {slot.proposedRate ?? slot.rate ?? 'N/A'}</Text>
                                                 </View>
                                             );

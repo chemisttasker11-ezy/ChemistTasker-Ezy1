@@ -1,9 +1,9 @@
+import { formatSlotHours } from '@chemisttasker/shared-core';
 import { Box, Button, Skeleton, Stack, Typography } from "@mui/material";
 import { ArrowRight, CalendarClock, CalendarDays } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatPharmacyWallMinute } from "@chemisttasker/shared-core";
 import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
-import { formatShiftTimeRange } from "../../../utils/shiftDisplay";
 import { scheduleDateLabel, workerScheduleAt } from "./workerSchedule.model";
 import type { ScheduleRead } from "./useWorkerSchedule";
 
@@ -62,7 +62,7 @@ export function NextWorkerShift({ read, internal, now, retry, openSchedule, open
               {next.pharmacy}
             </Typography>
             <Typography variant="body2" sx={muted}>
-              {scheduleDateLabel(next.date)} · {formatShiftTimeRange(next.startTime, next.endTime)} (pharmacy time)
+              {scheduleDateLabel(next.date)} · {formatSlotHours(next)} (pharmacy time)
             </Typography>
             {read.kind === "ready" && read.value.incomplete && <Typography variant="body2" sx={muted}>
               Some shift times aren’t available here. Check your full schedule to see the rest.
@@ -97,7 +97,7 @@ export function WorkerWeek({ read, internal, now, openSchedule }: ScheduleCardPr
               <Typography component="h3" variant="body2" fontWeight={700}>{scheduleDateLabel(day)}</Typography>
               {rows.map(row => (
                 <Typography key={row.key} variant="body2" sx={{ ...muted, mt: 0.3, overflowWrap: "anywhere" }}>
-                  {formatShiftTimeRange(row.startTime, row.endTime)}{!internal && ` · ${row.pharmacy}`}
+                  {formatSlotHours(row)}{!internal && ` · ${row.pharmacy}`}
                 </Typography>
               ))}
             </Box>

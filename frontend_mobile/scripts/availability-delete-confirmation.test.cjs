@@ -201,7 +201,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
       Text: (props) => props,
       TextInput: (props) => props,
     },
-    '@chemisttasker/shared-core': {
+    '@chemisttasker/shared-core': { ...require('./m4-notification-harness.cjs').load('../shared-core/src/utils/slotDisplay.ts', {}),
       fetchUserAvailabilityService: async () => {
         fetchCalls.push(Date.now());
         return currentEntriesList;
@@ -416,7 +416,7 @@ test('availability delete safety: request-before-confirm = 0', async () => {
   const btn702380 = buttons.find((b) => b.props.testID === 'availability-slot-delete-702380' || b.props.accessibilityLabel.includes('2027-02-11'));
   assert.ok(btn702380, 'Found delete button for slot 702380');
   assert.equal(btn702380.props.testID, 'availability-slot-delete-702380');
-  assert.match(btn702380.props.accessibilityLabel, /^Delete slot 2027-02-11/);
+  assert.match(btn702380.props.accessibilityLabel, /^Delete slot Thu, 11 Feb 2027/);
 
   // Click Delete button on slot 702380
   btn702380.props.onPress();
@@ -432,8 +432,8 @@ test('availability delete safety: request-before-confirm = 0', async () => {
 
   // Verify naming exact en-AU date, start/end/all-day
   assert.match(dialog.props.body, /11 Feb 2027/, 'ConfirmDialog body names exact en-AU date');
-  assert.match(dialog.props.body, /06:17/, 'ConfirmDialog body names start time');
-  assert.match(dialog.props.body, /07:47/, 'ConfirmDialog body names end time');
+  assert.match(dialog.props.body, /6:17 AM/, 'ConfirmDialog body names start time');
+  assert.match(dialog.props.body, /7:47 AM/, 'ConfirmDialog body names end time');
 
   // Verify request-before-confirm = 0
   assert.equal(harness.deleteCalls.length, 0, 'No delete API request issued before explicit confirmation');

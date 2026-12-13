@@ -1,9 +1,11 @@
+import { formatSlotLabel, pharmacyZoneLabel } from '@chemisttasker/shared-core';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Checkbox, CircularProgress, FormControlLabel, Paper, Stack, TextField, Typography } from '@mui/material';
 import { createAsyncScope, pharmacyUnavailability, type PharmacyUnavailableTeam, type PharmacyUnavailableWindow } from '@chemisttasker/shared-core';
 
 /** Key this panel by account and pharmacy; private preferences never use browser storage. */
 export default function PharmacyUnavailability({ pharmacyId }: { pharmacyId: number }) {
+  const [expanded, setExpanded] = useState(false);
   const scope = useRef(createAsyncScope()).current;
   const [team, setTeam] = useState<PharmacyUnavailableTeam | null>(null);
   const [rows, setRows] = useState<PharmacyUnavailableWindow[]>([]);
@@ -52,13 +54,16 @@ export default function PharmacyUnavailability({ pharmacyId }: { pharmacyId: num
 
   if (loading) return <Box role="status" aria-label="Loading unavailable times" sx={{ mb: 2 }}><CircularProgress size={20} /></Box>;
   if (!team && !error) return null;
+  if (team && !expanded && !error && !notice) {
+    return <Button sx={{ minHeight: 44, mb: 1 }} onClick={() => setExpanded(true)}>My unavailable times</Button>;
+  }
   return <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack spacing={1.5}>
     <Typography variant="h6">My unavailable times</Typography>
-    <Typography variant="body2">Optional planning preferences for {team?.name || 'this pharmacy'}. Roster managers see a warning. Existing shifts and leave stay unchanged.</Typography>
+    <Typography variant="body2">{`Let ${team?.name || 'your pharmacy'} know when you can’t work. Your roster manager will see this. Your shifts and leave stay as they are.`}</Typography>
     {error && <Alert severity="error" action={<Button disabled={busy} onClick={() => void load()}>Refresh</Button>}>{error}</Alert>}
     {notice && <Alert severity="success">{notice}</Alert>}
     {team && <>
-      <Typography variant="caption">Use {team.timezone} time. An end time earlier than the start finishes the next morning.</Typography>
+      <Typography variant="caption">Use {pharmacyZoneLabel(team.timezone)} time. An end time earlier than the start finishes the next morning.</Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
         <TextField label="Unavailable date" type="date" value={date} disabled={busy} InputLabelProps={{ shrink: true }} onChange={e => setDate(e.target.value)} />
         <FormControlLabel label="All day" control={<Checkbox checked={allDay} disabled={busy} onChange={e => setAllDay(e.target.checked)} />} />
@@ -70,7 +75,7 @@ export default function PharmacyUnavailability({ pharmacyId }: { pharmacyId: num
       </Stack>
       {!rows.length && <Typography variant="body2">No unavailable times set for this pharmacy.</Typography>}
       {rows.map(row => <Stack key={row.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-        <Typography sx={{ flex: 1 }}>{row.date} · {row.is_all_day ? 'All day' : `${row.start_time.slice(0, 5)}–${row.end_time.slice(0, 5)}${row.end_time < row.start_time ? ' next day' : ''}`}</Typography>
+        <Typography sx={{ flex: 1 }}>{formatSlotLabel({ date: row.date, startTime: row.start_time, endTime: row.end_time, isAllDay: row.is_all_day })}</Typography>
         {removeId === row.id ? <>
           <Typography variant="body2">Remove this unavailable time?</Typography>
           <Button disabled={busy} onClick={() => setRemoveId(null)}>Keep time</Button>

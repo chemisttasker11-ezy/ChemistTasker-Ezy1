@@ -16,7 +16,8 @@ const read = { method: 'GET', path, query: { page: '1' } };
 const outage = request => json(request, { detail: 'Synthetic read unavailable' }, 503);
 const area = page => page.getByRole('region', { name: 'Saved availability' });
 const refresh = page => area(page).getByRole('button', { name: 'Refresh saved availability' });
-const offDate = page => area(page).getByText(dateOff.date, { exact: true });
+const offLabel = 'Tue, 22 Dec 2026';
+const offDate = page => area(page).getByText(offLabel, { exact: true });
 const slotsEmpty = page => page.getByText('No time slots added yet.', { exact: true });
 const datesEmpty = page => area(page).getByText('No dates off saved.', { exact: true });
 const slot = page => page.getByText(regular.notes, { exact: true });
@@ -157,6 +158,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
     recovered.release();
     await expect(offDate(page)).toBeVisible();
     await expect(slot(page)).toBeVisible();
+    await expect(page.getByText('Fri, 18 Dec 2026 · 9:00 AM – 3:00 PM', { exact: true })).toBeVisible();
     await expect(notify(page)).toBeChecked();
     await expect(addSlot(page)).toBeEnabled();
     await expect(area(page)).toBeFocused();
@@ -206,7 +208,7 @@ test('failed reread preserves saved rows and explicit drafts, while a later deni
   await expect(storedError(page)).toBeVisible();
   await expect(offDate(page)).toBeVisible();
   await expect(slot(page)).toBeVisible();
-  await expect(area(page).getByRole('button', { name: 'Remove date off ' + dateOff.date })).toBeDisabled();
+  await expect(area(page).getByRole('button', { name: 'Remove date off ' + offLabel })).toBeDisabled();
   await expect(addSlot(page)).toBeDisabled();
   await expect(notify(page)).not.toBeChecked();
   await refresh(page).click();
@@ -255,7 +257,7 @@ test('Dates off explicit retry keeps the request ID and refreshes both lists aft
   await expect(retryWrite).toBeEnabled();
   expect(facts.writes).toHaveLength(1);
   await retryWrite.click();
-  await expect(area(page).getByText(newDate, { exact: true })).toBeVisible();
+  await expect(area(page).getByText('Wed, 23 Dec 2026', { exact: true })).toBeVisible();
   await expect(notify(page)).not.toBeChecked();
   expect(facts.writes).toHaveLength(2);
   expect(facts.writes[0]).toEqual(facts.writes[1]);

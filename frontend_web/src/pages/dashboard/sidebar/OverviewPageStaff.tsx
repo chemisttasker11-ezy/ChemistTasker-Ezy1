@@ -1,3 +1,4 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { Briefcase, CalendarDays, CircleUserRound, Clock, Heart, ReceiptText, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Box, Grid, Skeleton } from "@mui/material";
@@ -279,13 +280,13 @@ export default function OverviewPageStaff() {
 
   const actions: DashboardAction[] = isExplorer
     ? [
-        { title: "Find Opportunities", description: "Browse current pharmacy opportunities", icon: <Briefcase />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/public`), tone: "blue" },
+        { title: "Find Opportunities", description: "Browse current pharmacy opportunities", icon: <DestinationSpot name="find-work" />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/public`), tone: "blue" },
         { title: "Set Availability", description: "Show when you are available for suitable opportunities", icon: <Clock />, onClick: () => navigate(`/dashboard/${roleSegment}/availability`), tone: "pink" },
         { title: "Complete Profile", description: "Keep your entry-level profile ready for pharmacies", icon: <CircleUserRound />, onClick: () => navigate(`/dashboard/${roleSegment}/onboarding`), tone: "purple" },
         { title: "Talent Hub", description: "Publish interests and explore the pharmacy community", icon: <Heart />, onClick: () => navigate(`/dashboard/${roleSegment}/interests`), tone: "cyan" },
       ]
     : [
-        { title: openShiftActionTitle, description: openShiftActionDescription, icon: <Briefcase />, onClick: () => navigate(openShiftPath), tone: "blue" },
+        { title: openShiftActionTitle, description: openShiftActionDescription, icon: <DestinationSpot name="find-work" />, onClick: () => navigate(openShiftPath), tone: "blue" },
         { title: "Publish Availability", description: "Make your next available times visible", icon: <Clock />, onClick: () => navigate(publishAvailabilityPath), tone: "pink" },
         { title: "My Roster", description: "See the shifts your pharmacy expects you on", icon: <CalendarDays />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/roster`), tone: "purple" },
         { title: "Confirmed Shifts", description: "Review work that is locked in", icon: <ShieldCheck />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/confirmed`), tone: "cyan" },
@@ -324,7 +325,7 @@ export default function OverviewPageStaff() {
       subtitle={dashboardSubtitle}
       heroTitle={`Welcome back, ${displayName}!`}
       heroSubtitle={isExplorer ? data?.message || "Start with the opportunities and profile details that move you closer to suitable pharmacy work." : "Start with what needs attention now: upcoming work, availability and confirmed commitments."}
-      primaryAction={{ label: isExplorer ? "Browse opportunities" : `View ${openShiftActionTitle.toLowerCase()}`, icon: <Briefcase />, onClick: () => navigate(openShiftPath) }}
+      primaryAction={{ label: isExplorer ? "Browse opportunities" : `View ${openShiftActionTitle.toLowerCase()}`, icon: <DestinationSpot name="find-work" />, onClick: () => navigate(openShiftPath) }}
       secondaryAction={{ label: isExplorer ? "Set availability" : "Publish Availability", icon: <CalendarDays />, onClick: () => navigate(isExplorer ? `/dashboard/${roleSegment}/availability` : publishAvailabilityPath) }}
       actions={actions}
       workerShifts={data?.shifts ?? []}

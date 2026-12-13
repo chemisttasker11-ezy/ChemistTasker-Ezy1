@@ -157,3 +157,4 @@ export * from './domains/shifts/publicJobRoles';
 
 export * from './domains/calendar/drafts';
 export * from './domains/calendar/targets';
+export * from "./utils/slotDisplay";

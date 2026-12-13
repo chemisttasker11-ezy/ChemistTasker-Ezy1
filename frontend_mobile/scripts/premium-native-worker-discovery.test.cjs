@@ -41,7 +41,7 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
     '@/constants/tokens': design,
     '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
-    '@chemisttasker/shared-core': {
+    '@chemisttasker/shared-core': { ...load('../shared-core/src/utils/slotDisplay.ts', {}),
       attendance: { getWorkerStatus: async () => state.status },
       ...timing,
       fetchMyConfirmedShifts: async () => state.booked, fetchShiftOffersService: async () => state.awaiting,
@@ -75,6 +75,36 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
 }
 
 for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
+  test(`${role}: My week follows pharmacy dates, including overnight work, and routes to the booking`, async () => {
+    const h = fixture(role, '2026-12-11T15:30Z'); // 01:30 on 12 Dec in Brisbane
+    const occurrence = (slotId, date, startTime, endTime) => ({ slotId, date, startTime, endTime, displayTimezone: 'Australia/Brisbane' });
+    h.state.booked = [{ id: 22, pharmacyName: 'River Pharmacy', assignedOccurrences: [
+      occurrence(1, '2026-12-11', '21:00', '02:00'),
+      occurrence(2, '2026-12-18', '09:00', '17:00'),
+      occurrence(3, '2026-12-19', '09:00', '17:00'),
+    ] }];
+    const nodes = await h.render();
+    assert.ok(h.card(nodes, 'My week'));
+    const rows = nodes.filter(n => n.type === 'ItemRow' && n.props.label === 'River Pharmacy');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].props.pill.label, 'On now');
+    assert.match(rows[1].props.detail, /18 Dec/);
+    rows[1].props.onPress();
+    assert.deepEqual(h.routes, [`/${persona}/shifts/22`]);
+  });
+
+  test(`${role}: later booking stays in Next shift without an empty week`, async () => {
+    const h = fixture(role);
+    h.state.booked = [{ id: 22, pharmacyName: 'River Pharmacy', assignedOccurrences: [
+      { slotId: 1, date: '2026-12-19', startTime: '09:00', endTime: '17:00', displayTimezone: 'Australia/Brisbane' },
+    ] }];
+    const nodes = await h.render();
+    assert.equal(h.card(nodes, 'My week'), undefined);
+    assert.match(nodes.find(n => n.type === 'WorkerNextAction').props.step.title, /River Pharmacy/);
+    nodes.find(n => n.type === 'ViewAllLink' && n.props.children === 'Confirmed shifts').props.onPress();
+    assert.deepEqual(h.routes, [`/${persona}/shifts?section=confirmed`]);
+  });
+
   test(`${role}: empty Home recommendations have one direct public-board action, not a promise`, async () => {
     const h = fixture(role);
     const n = h.card(await h.render());
@@ -183,7 +213,7 @@ test('Expo Worker Home only shows the selected pharmacy’s published shifts and
   ]);
   h.state.leave = [{ id: 6, user: 41, leave_type: 'ANNUAL', status: 'APPROVED', slot_assignment: 3 }];
   const nodes = await h.render();
-  const week = JSON.stringify(h.card(nodes, 'This week'));
+  const week = JSON.stringify(h.card(nodes, 'My week'));
   assert.match(week, /QLD Pharmacy/);
   assert.doesNotMatch(week, /Other pharmacy|Released shift/);
   const requests = JSON.stringify(h.card(nodes, 'Requests'));
@@ -191,7 +221,7 @@ test('Expo Worker Home only shows the selected pharmacy’s published shifts and
   assert.doesNotMatch(requests, /Pharmacy not supplied/);
 
   h.state.pharmacyId = 72;
-  const switched = JSON.stringify(h.card(await h.render(), 'This week'));
+  const switched = JSON.stringify(h.card(await h.render(), 'My week'));
   assert.match(switched, /Other pharmacy/);
   assert.doesNotMatch(switched, /QLD Pharmacy/);
   assert.deepEqual(h.teamRosterQueries, []);
@@ -202,17 +232,20 @@ test('Expo Worker Home treats another worker’s response or malformed roster as
   h.state.workspace = 'internal';
   h.state.roster = publishedRoster([rosterRow()], 99);
   const failure = await h.render();
-  const note = h.card(failure, 'This week').props.children;
+  const note = h.card(failure, 'My week').props.children;
   assert.equal(note.props.text, 'Your roster could not load.');
   assert.doesNotMatch(JSON.stringify(failure), /QLD Pharmacy/);
 
   h.state.roster = { worker_id: 41, total_shifts: 1, shifts: [] };
   await note.props.onAction();
-  assert.equal(h.card(await h.render(), 'This week').props.children.props.text, 'Your roster could not load.');
+  assert.equal(h.card(await h.render(), 'My week').props.children.props.text, 'Your roster could not load.');
 
   h.state.roster = publishedRoster();
-  await h.card(await h.render(), 'This week').props.children.props.onAction();
-  assert.match(h.card(await h.render(), 'This week').props.children.props.text, /Nothing rostered/);
+  await h.card(await h.render(), 'My week').props.children.props.onAction();
+  const recovered = await h.render();
+  assert.equal(h.card(recovered, 'My week'), undefined);
+  recovered.find(n => n.type === 'ViewAllLink' && n.props.children === 'My roster').props.onPress();
+  assert.deepEqual(h.routes, ['/pharmacist/roster']);
 });
 
 test('Expo Worker Home still routes a genuine confirmed booking separately from personal roster work', async () => {
@@ -229,7 +262,7 @@ test('Expo Worker Home still routes a genuine confirmed booking separately from 
   assert.equal(hero.props.step.action, 'View shift');
   hero.props.step.onPress();
   assert.deepEqual(h.routes, ['/pharmacist/shifts/22']);
-  assert.match(JSON.stringify(h.card(nodes, 'This week')), /QLD Pharmacy/);
+  assert.match(JSON.stringify(h.card(nodes, 'My week')), /QLD Pharmacy/);
 
   h.state.workspace = 'platform';
   const count = h.rosterQueries.length;
