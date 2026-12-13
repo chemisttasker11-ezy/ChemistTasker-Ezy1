@@ -46,7 +46,6 @@ from organizations.access import managed_pharmacies, user_can_manage_pharmacy
 from users.serializers import UserProfileSerializer
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Exists, OuterRef, Q
-from django.utils import timezone
 from shifts.emails import (
     build_counter_offer_shift_details,
     build_offer_shift_details,
@@ -61,7 +60,6 @@ from shifts.escalation import (  # noqa: F401  (COMMUNITY_LEVELS, PUBLIC_LEVEL, 
     ESCALATION_FIELD_MAP,
     PUBLIC_LEVEL,
     apply_escalation,
-    auto_escalate_due_shifts,
     escalate_shift,
     issue_share_token,
     resolve_current_index,
@@ -261,8 +259,6 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
     _is_public_shift_member_access = staticmethod(is_public_shift_member_access)
 
     def get_queryset(self):
-        now = timezone.now()
-        self._auto_escalate_shifts(now)
         qs = Shift.objects.all().annotate(interested_users_count=Count('interests'))
         user = self.request.user
         history_read = self.preserve_assignment_history_on_retrieve and getattr(self, 'action', None) == 'retrieve'
@@ -274,9 +270,6 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         return filter_shift_opportunities(
             qs, user, preserve_existing=True, preserve_assignment_history=history_read,
         )
-
-    def _auto_escalate_shifts(self, now):
-        auto_escalate_due_shifts(now, tiers_for=self.serializer_class.build_allowed_tiers)
 
     # Historical entry points: escalation is owned by shifts.escalation.
     _resolve_current_index = staticmethod(resolve_current_index)
