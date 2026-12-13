@@ -1,0 +1,152 @@
+appId: com.chemisttasker.app
+---
+# Invoked only after the isolated Package C journey has restored its synthetic pharmacist.
+# Read-only routes below; do not deep-link into tools or simulate the app footer.
+- extendedWaitUntil:
+    visible: "Switch workspace. Current: Pharmacist"
+    timeout: 30000
+
+# Pharmacist: the public workspace has Invoices as its context-specific tab.
+- assertVisible: "^Invoices tab$"
+- tapOn: "^More tab$"
+- assertVisible: "^More$"
+- tapOn: "^My attendance$"
+- assertVisible: "^Attendance$"
+- assertVisible: "^Home tab$"
+- assertNotVisible:
+    text: "^Home tab$"
+    index: 1
+- assertVisible: "^Shifts tab$"
+- assertNotVisible:
+    text: "^Shifts tab$"
+    index: 1
+- assertVisible: "^Invoices tab$"
+- assertNotVisible:
+    text: "^Invoices tab$"
+    index: 1
+- assertVisible: "^Chat tab$"
+- assertNotVisible:
+    text: "^Chat tab$"
+    index: 1
+- assertVisible: "^More tab$"
+- assertNotVisible:
+    text: "^More tab$"
+    index: 1
+- assertNotVisible: "^My roster tab$"
+- assertNotVisible: "^Post a shift$"
+- assertVisible:
+    text: "^More tab$"
+    selected: true
+- takeScreenshot: "native-more-footer-pharmacist"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: "back"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: "1%, 50%"
+          end: "83%, 50%"
+          duration: 450
+- assertVisible: "^More$"
+- assertVisible: "^My attendance$"
+- assertVisible:
+    text: "^More tab$"
+    selected: true
+- assertNotVisible: "^Attendance$"
+- tapOn: "^My attendance$"
+- assertVisible: "^Attendance$"
+- tapOn: "^Shifts tab$"
+- extendedWaitUntil:
+    visible: "^Shift Centre$"
+    timeout: 30000
+- assertVisible:
+    text: "^Shifts tab$"
+    selected: true
+- assertNotVisible: "^Attendance$"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: "back"
+      - assertVisible:
+          text: "^Home tab$"
+          selected: true
+      - assertNotVisible: "^Attendance$"
+
+# Scoped delegated admin: preserve its different centre action, not the worker tabs.
+- tapOn: "^Switch workspace. Current: Pharmacist$"
+- tapOn: "^Admin, Native Pharmacy A$"
+- extendedWaitUntil:
+    visible: "^Administering pharmacy. Current: Native Pharmacy (A|B)$"
+    timeout: 30000
+- assertVisible: "^Post a shift$"
+- tapOn: "^More tab$"
+- assertVisible: "^More$"
+- tapOn: "^Attendance approvals$"
+- assertVisible: "^Attendance reviews$"
+- assertVisible: "^Home tab$"
+- assertNotVisible:
+    text: "^Home tab$"
+    index: 1
+- assertVisible: "^Shifts tab$"
+- assertNotVisible:
+    text: "^Shifts tab$"
+    index: 1
+- assertVisible: "^Post a shift$"
+- assertNotVisible:
+    text: "^Post a shift$"
+    index: 1
+- assertVisible: "^Chat tab$"
+- assertNotVisible:
+    text: "^Chat tab$"
+    index: 1
+- assertVisible: "^More tab$"
+- assertNotVisible:
+    text: "^More tab$"
+    index: 1
+- assertNotVisible: "^Invoices tab$"
+- assertNotVisible: "^My roster tab$"
+- assertVisible:
+    text: "^More tab$"
+    selected: true
+- takeScreenshot: "native-more-footer-admin"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: "back"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - swipe:
+          start: "1%, 50%"
+          end: "83%, 50%"
+          duration: 450
+- assertVisible: "^More$"
+- assertVisible: "^Attendance approvals$"
+- assertVisible:
+    text: "^More tab$"
+    selected: true
+- assertNotVisible: "^Attendance reviews$"
+- tapOn: "^Attendance approvals$"
+- assertVisible: "^Attendance reviews$"
+- tapOn: "^Home tab$"
+- assertVisible:
+    text: "^Home tab$"
+    selected: true
+- assertNotVisible: "^Attendance reviews$"
+- extendedWaitUntil:
+    visible: "^Administering pharmacy. Current: Native Pharmacy (A|B)$"
+    timeout: 30000
+- tapOn: "^Switch workspace. Current: Admin$"
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "^Pharmacist$"
+- extendedWaitUntil:
+    visible: "^Switch workspace. Current: Pharmacist$"
+    timeout: 30000
