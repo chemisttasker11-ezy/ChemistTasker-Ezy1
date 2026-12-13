@@ -2,7 +2,8 @@
 // the new role's checks apply (AHPRA for pharmacists, the Australian mobile for everyone).
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Button, Card, Dialog, HelperText, Portal, RadioButton, Text } from 'react-native-paper';
+import { Button, Card, HelperText, Portal, RadioButton, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { useRouter } from 'expo-router';
 import { UPGRADE_COPY, chooseAccountType } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';

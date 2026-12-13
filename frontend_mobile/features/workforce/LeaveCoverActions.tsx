@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { rosterV2, type LeaveAffectedAssignment, type WorkforceLeave } from '@chemisttasker/shared-core';
 import { ChoiceChips, Field, InfoNote } from '@/features/parity/ParityUI';
 import { errorMessage } from '@/features/parity/utils';

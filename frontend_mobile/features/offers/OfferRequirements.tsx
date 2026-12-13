@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Card, Checkbox, Chip, Dialog, Portal, RadioButton, Text } from 'react-native-paper';
+import { Button, Card, Checkbox, Chip, Portal, RadioButton, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { useRouter } from 'expo-router';
 import { ContentState } from '@/components/ui/ContentState';
 import type { OfferRequirementMode } from '@chemisttasker/shared-core';

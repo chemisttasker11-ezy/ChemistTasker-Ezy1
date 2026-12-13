@@ -7,7 +7,8 @@ import { BookingAgreements } from './BookingAgreements';
 import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { CalendarCheck, FileText, History, MapPin, Star, Store } from 'lucide-react-native';
 import {

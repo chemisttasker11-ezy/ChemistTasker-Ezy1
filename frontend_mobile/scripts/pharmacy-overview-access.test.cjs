@@ -13,6 +13,7 @@ function screen(failure) {
     react: engine.react,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { View: 'View', StyleSheet: { create: styles => styles } },
+    '@/components/ui/Dialog': { Dialog: { Title: 'DialogTitle', Content: 'DialogContent', Actions: 'DialogActions' } },
     'react-native-paper': { Appbar: { Header: 'AppbarHeader', BackAction: 'BackAction', Content: 'AppbarContent' },
       Button: 'Button', Dialog: { Title: 'DialogTitle', Content: 'DialogContent', Actions: 'DialogActions' },
       FAB: 'FAB', Portal: 'Portal', Snackbar: 'Snackbar', Text: 'Text', TextInput: 'TextInput' },

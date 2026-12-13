@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { Button, Dialog, HelperText, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import { Button, HelperText, Portal, Text, TextInput, useTheme } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { captureNamedPostingPattern, shiftPostingPatterns, type PostingPatternSettings, type PostingPatternSummary, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { space } from '@/constants/tokens';
 import { getSessionGeneration } from '@/utils/authSession';

@@ -47,6 +47,7 @@ function harness(initialRows = []) {
   const { default: Component } = load('./PostingPatterns.tsx', {
     react: { __esModule: true, ...h.react, default: { ...h.react, createElement: jsx } },
     'react-native': { FlatList: 'FlatList', View: 'View' },
+    '@/components/ui/Dialog': { Dialog },
     'react-native-paper': { Button: 'Button', Dialog, HelperText: 'HelperText', Portal: 'Portal', Text: 'Text', TextInput: 'TextInput', useTheme: () => ({ colors: { error: 'theme error' } }) },
     '@chemisttasker/shared-core': { captureNamedPostingPattern, shiftPostingPatterns: api },
     '@/constants/tokens': { space: { xs: 4, sm: 8 } },

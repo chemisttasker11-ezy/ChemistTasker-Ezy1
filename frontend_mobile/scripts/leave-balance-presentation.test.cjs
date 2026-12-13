@@ -46,7 +46,7 @@ function harness(platform, manager, options = {}) {
   const shared = { ...core, workforce, fetchPharmaciesService: async () => [{ id: 7, name: 'Current pharmacy' }, { id: 8, name: 'Next pharmacy' }] };
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': shared };
   const balanceView = load(platform === 'web' ? '../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx' : 'features/workforce/LeaveBalanceSummary.tsx', { './leaveLabels': load('../frontend_web/src/features/workforce/leaveLabels.ts', {}), 
-    ...common, '@mui/material': mui, 'react-native': { View: 'View' }, 'react-native-paper': paper,
+    ...common, '@mui/material': mui, 'react-native': { View: 'View' }, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     '@/features/parity/ParityUI': ui, '@/constants/tokens': { touch: { min: 48 } },
   });
   let Component;
@@ -79,7 +79,7 @@ function harness(platform, manager, options = {}) {
       './LeavePayTreatment': { __esModule: true, default: 'LeavePayTreatment' }, './LeaveBalanceSummary': balanceView,
     });
     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
-      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
+      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
       'lucide-react-native': { CalendarDays: 'CalendarDays' },
       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
       '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability, identityGeneration: env.identityGeneration }) },

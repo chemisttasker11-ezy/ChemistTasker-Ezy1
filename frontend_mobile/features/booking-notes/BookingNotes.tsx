@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Card, Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Card, Portal, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
 import { useBookingNotes } from './useBookingNotes';
 
