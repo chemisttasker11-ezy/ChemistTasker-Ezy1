@@ -102,7 +102,7 @@ qrcode==7.4.2
 redis==6.4.0
 referencing==0.36.2
 requests==2.34.2
-rpds-py==0.24.0
+rpds-py==2026.6.3
 scrapingbee==2.0.1
 scrapling[fetchers]==0.5.2
 service-identity==24.2.0
