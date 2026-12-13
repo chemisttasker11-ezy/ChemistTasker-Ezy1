@@ -30,20 +30,18 @@ export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
                   maxWidth: "100%",
                   flexShrink: 1,
                   justifyContent: "flex-start",
-                  borderRadius: { xs: "14px", md: "18px" },
+                  borderRadius: "10px",
                   border: "1px solid var(--ct-border-color)",
                   bgcolor: "var(--ct-surface-bg)",
                   px: { xs: 1.25, md: 2 },
                   textTransform: "none",
-                  boxShadow: "0 4px 16px rgba(6,18,58,0.05)",
+                  boxShadow: "none",
                 }}
               >
                 <Box sx={{ minWidth: 0, textAlign: "left" }}>
-                  <Typography noWrap title={selectedPharmacy?.name ?? undefined} sx={{ fontSize: { xs: 12, md: 14 }, fontWeight: 900, color: "var(--ct-text-primary)" }}>
-                    {selectedPharmacy?.name ?? (allCommunity ? "All Community shifts" : isOrgUser && workspace === "internal" ? "All organization pharmacies" : "ChemistTasker Platform")}
-                  </Typography>
-                  <Typography noWrap sx={{ fontSize: { xs: 10, md: 12 }, fontWeight: 700, color: "var(--ct-text-secondary)" }}>
-                    {selectedPharmacy ? "Selected pharmacy scope" : allCommunity ? "All eligible pharmacies" : isOrgUser && workspace === "internal" ? "Combined organization scope" : "Public platform workspace"}
+                  <Typography title={selectedPharmacy?.name ?? undefined} sx={{ fontSize: { xs: 12, md: 14 }, fontWeight: 600, color: "var(--ct-text-primary)",
+                    display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", lineHeight: 1.25, overflow: "hidden", overflowWrap: "anywhere" }}>
+                    {selectedPharmacy?.name ?? (allCommunity ? "All Community shifts" : isOrgUser && workspace === "internal" ? "All organization pharmacies" : <><Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>ChemistTasker </Box>Platform</>)}
                   </Typography>
                 </Box>
               </Button>

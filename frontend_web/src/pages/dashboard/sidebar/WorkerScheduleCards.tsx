@@ -33,6 +33,7 @@ const muted = { color: "var(--ct-text-secondary)" } as const;
 export function NextWorkerShift({ read, internal, now, retry, openSchedule, openBooking }: ScheduleCardProps) {
   const value = read.kind === "ready" ? workerScheduleAt(read.value, now, formatPharmacyWallMinute) : null;
   const next = value?.next;
+  if (read.kind === "ready" && !next && !read.value.incomplete) return null;
   const label = internal ? "See the published roster" : "See all confirmed bookings";
   const heading = next && read.kind === "ready" && read.value.incomplete ? "Upcoming shift" : "Next shift";
   return (
@@ -47,6 +48,10 @@ export function NextWorkerShift({ read, internal, now, retry, openSchedule, open
       ) : next ? (
         <Stack gap={1} alignItems="flex-start" sx={{
           px: 1.5, py: 1.1, borderRadius: 1.5, border: "1px solid var(--ct-border-color)",
+          "@media (prefers-reduced-motion: no-preference)": {
+            "@keyframes shiftArrival": { from: { opacity: 0.7, transform: "translateY(4px)" }, to: { opacity: 1, transform: "translateY(0)" } },
+            animation: "shiftArrival 200ms ease-out",
+          },
           backgroundImage: "linear-gradient(108deg, var(--ct-tone-cyan-bg), var(--ct-soft-primary))",
         }}>
           <Stack spacing={0.35} sx={{ minWidth: 0 }}>
@@ -70,9 +75,7 @@ export function NextWorkerShift({ read, internal, now, retry, openSchedule, open
         </Stack>
       ) : (
         <Stack alignItems="flex-start" spacing={0.5}>
-          <Typography variant="body2" sx={muted}>{read.kind === "ready" && read.value.incomplete
-            ? "Some shift times aren’t available here. Open your full schedule to check your next shift."
-            : internal ? "No upcoming published shifts found in this roster preview." : "You don’t have any upcoming confirmed bookings."}</Typography>
+          <Typography variant="body2" sx={muted}>Some shift times aren’t available here. Open your full schedule to check your next shift.</Typography>
           <ViewAllLink onClick={openSchedule}>{label}</ViewAllLink>
         </Stack>
       )}
@@ -83,15 +86,11 @@ export function NextWorkerShift({ read, internal, now, retry, openSchedule, open
 export function WorkerWeek({ read, internal, now, openSchedule }: ScheduleCardProps) {
   if (read.kind !== "ready") return null;
   const { week } = workerScheduleAt(read.value, now, formatPharmacyWallMinute);
+  if (!week.length) return null;
   const viewLabel = internal ? "See full weekly roster" : "See full booking schedule";
   return (
     <SectionCard title="My week" icon={<CalendarDays />} dense>
       <Typography variant="body2" sx={{ ...muted, mb: 0.75 }}>Next 7 days · pharmacy-local dates</Typography>
-      {week.length === 0 ? (
-        <Typography variant="body2" sx={muted}>{read.value.incomplete
-          ? "This view may be incomplete. Check your full schedule."
-          : internal ? "No published shifts at this pharmacy in the next 7 days." : "No confirmed bookings in the next 7 days."}</Typography>
-      ) : (
         <Stack component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
           {week.map(([day, rows], index) => (
             <Box component="li" key={day} sx={{ py: 0.85, borderTop: index === 0 ? undefined : "1px solid var(--ct-border-color)" }}>
@@ -104,7 +103,6 @@ export function WorkerWeek({ read, internal, now, openSchedule }: ScheduleCardPr
             </Box>
           ))}
         </Stack>
-      )}
       <Box sx={{ mt: 0.5 }}><ViewAllLink onClick={openSchedule}>{viewLabel}</ViewAllLink></Box>
     </SectionCard>
   );

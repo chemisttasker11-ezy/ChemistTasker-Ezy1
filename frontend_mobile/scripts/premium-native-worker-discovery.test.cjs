@@ -20,6 +20,7 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
   const state = {
     scopeLoading: false, workspace: 'platform', pharmacyId: 71, response: { recommended_shifts: [] },
     failure: false, requests: 0, roster: publishedRoster(), booked: [], leave: [],
+    status: { has_active_session: false }, awaiting: [], progress: 100,
   };
   const common = {
     react: engine.react,
@@ -41,13 +42,13 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
     '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
     '@chemisttasker/shared-core': {
-      attendance: { getWorkerStatus: async () => ({ has_active_session: false }) },
+      attendance: { getWorkerStatus: async () => state.status },
       ...timing,
-      fetchMyConfirmedShifts: async () => state.booked, fetchShiftOffersService: empty,
+      fetchMyConfirmedShifts: async () => state.booked, fetchShiftOffersService: async () => state.awaiting,
       fetchRosterWorkerAssignments: async query => { teamRosterQueries.push(query); return []; },
       rosterV2: { getWorkerRoster: async query => { rosterQueries.push(query); return state.roster; } },
       fetchWorkerShiftRequestsService: empty, getLeaveRequests: async () => state.leave, workforce: { getMyHours: empty },
-      getOnboardingDetail: async () => ({ progress_percent: 100 }),
+      getOnboardingDetail: async () => ({ progress_percent: state.progress }),
     },
     '@/components/ui': { ContentState: 'ContentState', SectionCard: 'SectionCard', ViewAllLink: 'ViewAllLink' },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 41 } }) },
@@ -79,7 +80,7 @@ for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'ot
     const n = h.card(await h.render());
     assert.equal(n.props.action, undefined, 'do not repeat the empty action in the card heading');
     assert.equal(n.props.children.type, 'BlockNote');
-    assert.equal(n.props.children.props.text, 'No recommended shifts right now.');
+    assert.equal(n.props.children.props.text, 'No matching shifts right now.');
     assert.equal(n.props.children.props.action, 'Browse public shifts');
     n.props.children.props.onAction();
     assert.deepEqual(h.routes, [`/${persona}/shifts?section=public`]);
@@ -238,3 +239,69 @@ test('Expo Worker Home still routes a genuine confirmed booking separately from 
   assert.equal(h.rosterQueries.length, count, 'platform Home never requests the roster');
   assert.deepEqual(h.teamRosterQueries, []);
 });
+
+test('Expo Worker Home distinguishes break from active shift clock-in and navigates to attendance clock', async () => {
+  const hBreak = fixture();
+  hBreak.state.status = {
+    has_active_session: true,
+    is_on_break: true,
+    pharmacy_name: 'QLD Pharmacy',
+    started_at: '2026-12-11T22:00:00Z',
+  };
+  const breakHero = (await hBreak.render()).find(node => node.type === 'WorkerNextAction');
+  assert.equal(breakHero.props.step.key, 'clockedIn');
+  assert.equal(breakHero.props.step.title, 'On break at QLD Pharmacy');
+  assert.match(breakHero.props.step.body, /^Clocked in at \S+/);
+  assert.doesNotMatch(breakHero.props.step.body, /Clock out|Since/i);
+  assert.equal(breakHero.props.step.action, 'Open clock');
+  breakHero.props.step.onPress();
+  assert.deepEqual(hBreak.routes, ['/attendance/clock']);
+
+  const hBreakNoTime = fixture();
+  hBreakNoTime.state.status = { has_active_session: true, is_on_break: true, started_at: 'not-a-date' };
+  const breakNoTimeHero = (await hBreakNoTime.render()).find(node => node.type === 'WorkerNextAction');
+  assert.equal(breakNoTimeHero.props.step.title, 'On break');
+  assert.equal(breakNoTimeHero.props.step.body, '');
+  assert.equal(breakNoTimeHero.props.step.action, 'Open clock');
+
+  const hActive = fixture();
+  hActive.state.status = {
+    has_active_session: true,
+    is_on_break: false,
+    pharmacy_name: 'QLD Pharmacy',
+    started_at: '2026-12-11T22:00:00Z',
+  };
+  const activeHero = (await hActive.render()).find(node => node.type === 'WorkerNextAction');
+  assert.equal(activeHero.props.step.key, 'clockedIn');
+  assert.equal(activeHero.props.step.title, 'Clocked in at QLD Pharmacy');
+  assert.match(activeHero.props.step.body, /^Clocked in at \S+/);
+  assert.doesNotMatch(activeHero.props.step.body, /Clock out/i);
+  assert.equal(activeHero.props.step.action, 'Clock out');
+  activeHero.props.step.onPress();
+  assert.deepEqual(hActive.routes, ['/attendance/clock']);
+});
+
+for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
+  test(`${role}: private roster availability is distinct from publishing to pharmacies`, async () => {
+    const h = fixture(role);
+    h.state.workspace = 'internal';
+    const privateHero = (await h.render()).find(node => node.type === 'WorkerNextAction');
+    assert.equal(privateHero.props.step.key, 'availability');
+    assert.equal(privateHero.props.step.action, 'Set availability');
+    assert.match(privateHero.props.step.title, /when can you work/i);
+    assert.match(privateHero.props.step.body, /manager/i);
+    privateHero.props.step.onPress();
+
+    h.state.workspace = 'platform';
+    const publishHero = (await h.render()).find(node => node.type === 'WorkerNextAction');
+    assert.equal(publishHero.props.step.key, 'publish');
+    assert.equal(publishHero.props.step.action, 'Publish availability');
+    assert.match(publishHero.props.step.title, /more shifts/i);
+    assert.match(publishHero.props.step.body, /pharmacies/i);
+    assert.notEqual(privateHero.props.step.title, publishHero.props.step.title);
+    assert.notEqual(privateHero.props.step.body, publishHero.props.step.body);
+    publishHero.props.step.onPress();
+
+    assert.deepEqual(h.routes, [`/${persona}/availability`, `/${persona}/publish-availability`]);
+  });
+}

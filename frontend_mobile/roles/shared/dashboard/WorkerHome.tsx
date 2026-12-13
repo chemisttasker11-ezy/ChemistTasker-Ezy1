@@ -248,22 +248,25 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
         key: 'retry',
-        title: clock == null ? 'Clock-in status unavailable' : 'Your next step is unavailable',
-        body: clock == null ? 'Check whether you’re clocked in.' : 'You can still use the sections that loaded.',
+        title: clock == null ? 'Clock-in status unavailable' : 'Next step unavailable',
+        body: clock == null ? 'Refresh to check your clock-in status.' : '',
         action: 'Refresh Home',
         icon: <Clock />,
         onPress: refresh,
       }),
-      clockedIn: () => ({
-        key: 'clockedIn',
-        title: clock?.is_on_break ? 'You are on a break' : `You are clocked in${clock?.pharmacy_name ? ` at ${clock.pharmacy_name}` : ''}`,
-        body: clock?.started_at && !Number.isNaN(new Date(clock.started_at).getTime())
-          ? `Since ${formatTime(new Date(clock.started_at).toTimeString())}. Clock out here when you finish.`
-          : 'Clock out here when you finish.',
-        action: clock?.is_on_break ? 'Open clock' : 'Clock out',
-        icon: <Timer />,
-        onPress: () => go('/attendance/clock'),
-      }),
+      clockedIn: () => {
+        const startedAt = clock?.started_at ? new Date(clock.started_at) : null;
+        const clockTime = startedAt && !Number.isNaN(startedAt.getTime()) ? formatTime(startedAt.toTimeString()) : null;
+        const where = clock?.pharmacy_name ? ` at ${clock.pharmacy_name}` : '';
+        return {
+          key: 'clockedIn',
+          title: clock?.is_on_break ? `On break${where}` : `Clocked in${where}`,
+          body: clockTime ? `Clocked in at ${clockTime}` : '',
+          action: clock?.is_on_break ? 'Open clock' : 'Clock out',
+          icon: <Timer />,
+          onPress: () => go('/attendance/clock'),
+        };
+      },
       soon: () => ({
         key: 'soon',
         title: next && isRunning(next, now) ? `On now at ${next.pharmacyName}` : `${startsIn(next!.start, now)} at ${next!.pharmacyName}`,
@@ -277,12 +280,13 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
         const offer = offers[0];
         const pharmacy = offer?.shiftDetail?.pharmacyName || offer?.shiftDetail?.pharmacyDetail?.name;
         const start = slotStart(offer?.offeredSlotDate ?? offer?.slotDetail?.date, offer?.offeredStartTime ?? offer?.slotDetail?.startTime);
+        const details = [pharmacy, start ? formatDay(start, now) : null].filter(Boolean).join(' · ');
         return {
           key: 'payment',
-          title: offers.length > 1 ? `${offers.length} shifts reserved for you` : 'Reserved, waiting for payment',
+          title: offers.length > 1 ? `${offers.length} shifts awaiting payment` : 'Shift awaiting payment',
           body: offers.length > 1
-            ? 'Each booking is confirmed once the pharmacy pays and the payment is verified.'
-            : `${pharmacy || 'The pharmacy'}${start ? ` for ${formatDay(start, now)}` : ''}. Your booking is confirmed once their payment is verified.`,
+            ? 'Not confirmed until pharmacy payments are verified.'
+            : `${details ? `${details}. ` : ''}Not confirmed until payment is verified.`,
           action: 'View shifts',
           icon: <Hourglass />,
           onPress: () => go(`/${persona}/shifts`),
@@ -290,8 +294,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       },
       profile: () => ({
         key: 'profile',
-        title: 'Finish your profile',
-        body: `Your profile is ${data.progress}% complete. Add details to help pharmacies get to know you.`,
+        title: 'Complete your profile',
+        body: `${data.progress}% complete.`,
         action: 'Finish profile',
         icon: <UserRound />,
         onPress: () => go(`/${persona}/profile`),
@@ -307,8 +311,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       }),
       publish: () => ({
         key: 'publish',
-        title: 'Let pharmacies know you are free',
-        body: 'Publish your availability and pharmacies on ChemistTasker can offer you shifts.',
+        title: 'Looking for more shifts?',
+        body: 'Let pharmacies know when you’re available.',
         action: 'Publish availability',
         icon: <CalendarPlus />,
         onPress: () => go(`/${persona}/publish-availability`),
@@ -316,7 +320,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       availability: () => ({
         key: 'availability',
         title: 'When can you work?',
-        body: 'Set your available days and times so your manager can roster you.',
+        body: 'Let your manager know when you can work.',
         action: 'Set availability',
         icon: <CalendarCheck />,
         onPress: () => go(`/${persona}/availability`),
@@ -347,7 +351,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
         <NextStepCard step={null} loading={loading} />
       )}
       {data?.bookedTimingUnavailable ? (
-        <BlockNote text="You're still booked. We can't verify the pharmacy time for some confirmed dates here."
+        <BlockNote text="Confirmed, but pharmacy time could not be verified here."
           action="View confirmed shifts" onAction={() => go(`/${persona}/shifts?section=confirmed`)} />
       ) : null}
       {platform ? (
@@ -376,7 +380,7 @@ function HomeRecovery({ title, body, refreshing, onRefresh }: {
 }) {
   return (
     <SectionCard title={title}>
-      <Text style={styles.recoveryCopy}>{body}</Text>
+      {body ? <Text style={styles.recoveryCopy}>{body}</Text> : null}
       <HomeButton label="Refresh Home" variant="outlined" busy={refreshing}
         busyLabel="Refreshing Home…" onPress={onRefresh} style={styles.recoveryAction} />
     </SectionCard>
@@ -430,7 +434,7 @@ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { n
       ) : requests == null ? (
         <BlockNote text="Your requests could not load." action="Try again" onAction={onRetry} />
       ) : requests.length === 0 ? (
-        <BlockNote text="No shift or leave requests. Need time off?" action="Request leave" onAction={() => go('/my-leave')} />
+        <BlockNote text="No shift or leave requests." action="Request leave" onAction={() => go('/my-leave')} />
       ) : (
         <Rows>
           {requests.slice(0, ROWS).map((row) => {
@@ -462,7 +466,7 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
       ) : hours == null ? (
         <BlockNote text="Your hours could not load." action="Try again" onAction={onRetry} />
       ) : hours.length === 0 ? (
-        <BlockNote text="No hours recorded yet. They appear here once your pharmacy opens a timesheet." action="My attendance" onAction={() => go('/attendance')} />
+        <BlockNote text="No hours recorded yet." action="My attendance" onAction={() => go('/attendance')} />
       ) : (
         <Rows>
           {hours.map((row) => (
@@ -488,17 +492,18 @@ function ShiftsForYou({ data, loading, now, persona, go, onRetry, community = fa
   const browse = () => go(route);
   const hasRecommendations = Array.isArray(shifts) && shifts.length > 0;
   return (
-    <SectionCard title={title} icon={<DestinationSpot name="shift-center" size={20} />} flush wrapHeaderAction
+    <SectionCard title={title} subtitle={community ? 'Shifts from your pharmacy that fit your availability.' : 'Shifts that fit your availability and travel preferences.'}
+      icon={<DestinationSpot name="shift-center" size={20} />} flush wrapHeaderAction
       action={hasRecommendations ? <ViewAllLink onPress={browse}>{browseLabel}</ViewAllLink> : undefined}>
       {loading ? (
         <BlockLoading rows={3} />
       ) : !Array.isArray(shifts) ? (
         <Rows>
           <BlockNote text="Recommendations could not load." action="Try again" onAction={onRetry} />
-          <BlockNote text="You can still see eligible openings on the shift board." action={browseLabel} onAction={browse} />
+          <BlockNote text="Check the shift board for openings." action={browseLabel} onAction={browse} />
         </Rows>
       ) : shifts.length === 0 ? (
-        <BlockNote text={community ? 'No community shifts currently match your availability.' : 'No recommended shifts right now.'} action={browseLabel} onAction={browse} />
+        <BlockNote text="No matching shifts right now." action={browseLabel} onAction={browse} />
       ) : (
         <Rows>
           {shifts.slice(0, ROWS).map((shift) => {

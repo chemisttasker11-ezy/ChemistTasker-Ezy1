@@ -19,6 +19,9 @@ test('menu, search and native aliases agree without relabelling unrelated action
   for (const path of ['invoice', '/pharmacist/invoice', '/dashboard/owner/invoices']) assert.equal(destinationSpotName(path), 'invoice');
   for (const path of ['/dashboard/workforce/timesheets', '/workforce-timesheets', '/my-hours']) assert.equal(destinationSpotName(path), 'timesheets');
   assert.equal(destinationSpotName('pharmacies/index'), 'pharmacy');
-  assert.equal(destinationSpotName('shifts/index'), 'shift-center');
+  for (const path of ['shifts/index', '/owner/shifts', 'shift-centre', '/dashboard/organization/shift-center', '/dashboard/pharmacist/shifts?tab=public']) {
+    assert.equal(destinationSpotName(path), 'shift-center');
+  }
+  assert.equal(destinationSpotName('/owner/post-shift'), 'post-shift');
   for (const path of ['/pay', '/profile/ratings', '/attendance/clock', '/logout', '/search', '/notifications', '/invoice/new']) assert.equal(destinationSpotName(path), null);
 });

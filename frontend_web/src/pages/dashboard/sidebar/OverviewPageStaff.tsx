@@ -193,6 +193,7 @@ export default function OverviewPageStaff() {
     const workerData = state === "ready" ? data : null;
     return (
       <WorkerOverviewWorkspace
+        pharmacist={isPharmacist}
         context={isInternalWorkspace ? selectedPharmacyName : "Public platform"}
         firstName={user?.first_name?.trim()}
         internal={isInternalWorkspace}

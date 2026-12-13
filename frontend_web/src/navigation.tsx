@@ -1,6 +1,7 @@
+import DestinationSpot from "./components/ui/DestinationSpot";
 // src/navigation.tsx
 import { Navigation } from "@toolpad/core";
-import { Briefcase, Building2, Calendar, CalendarCheck, CalendarClock, CalendarPlus, CircleCheck, CircleUserRound, ClipboardCheck, Clock, Clock3, Globe, GraduationCap, History, IdCard, LayoutGrid, LogOut, MessageCircle, MessageSquareText, Pill, Play, ReceiptText, SquarePlus, Store, Timer, UserCog, UserPlus, UserSearch, Users } from "lucide-react";
+import { Briefcase, Building2, Calendar, CalendarCheck, CalendarClock, CalendarPlus, CircleCheck, CircleUserRound, ClipboardCheck, Clock3, Globe, GraduationCap, History, IdCard, LayoutGrid, LogOut, MessageCircle, MessageSquareText, Pill, Play, ReceiptText, SquarePlus, Store, Timer, UserCog, UserPlus, UserSearch, Users } from "lucide-react";
 // import NotificationsActiveIcon from '@mui/icons-material/NotificationsActive';
 import Chip from "@mui/material/Chip";
 import Box from "@mui/material/Box";
@@ -169,7 +170,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
       {
         segment: "dashboard/organization/shift-center",
         title: "Shift Centre",
-        icon: <Clock />,
+        icon: <DestinationSpot name="shift-center" inheritInk />,
         children: [
           { segment: "active", title: "Active shifts", icon: <Play /> },
           { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
@@ -238,7 +239,7 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
     {
       segment: "dashboard/owner/shift-center",
       title: "Shift Centre",
-      icon: <Clock />,
+      icon: <DestinationSpot name="shift-center" inheritInk />,
       children: [
         { segment: "active", title: "Active shifts", icon: <Play /> },
         { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
@@ -365,7 +366,7 @@ export function getAdminNav({
         {
           segment: buildPath("shift-center"),
           title: "Shift Centre",
-          icon: <Clock />,
+          icon: <DestinationSpot name="shift-center" inheritInk />,
           children: [
             { segment: "active", title: "Active shifts", icon: <Play /> },
             { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
@@ -445,7 +446,7 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
     {
       segment: 'dashboard/otherstaff/shifts',
       title: 'Shift Centre',
-      icon: <Clock />,
+      icon: <DestinationSpot name="shift-center" inheritInk />,
       children: shiftsChildren,  // <-- Use the dynamic children defined above
     },
     { segment: 'dashboard/otherstaff/invoice', title: 'Manage invoices', icon: <ReceiptText /> },
@@ -508,7 +509,7 @@ export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'i
     {
       segment: 'dashboard/pharmacist/shifts',
       title: 'Shift Centre',
-      icon: <Clock />,
+      icon: <DestinationSpot name="shift-center" inheritInk />,
       children: shiftsChildren,
     },
     { segment: 'dashboard/pharmacist/invoice', title: 'Manage invoices', icon: <ReceiptText /> },
