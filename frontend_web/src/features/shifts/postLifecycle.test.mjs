@@ -126,7 +126,7 @@ function app(platform) {
     const exports = {}; cache.set(filename, exports);
     const modules = {
       react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' }, '@mui/material': ui,
-      'react-native-paper': ui, 'react-native': { ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity', AppState: events },
+      'react-native-paper': ui, '@/components/ui/Dialog': ui, 'react-native': { ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity', AppState: events },
       'lucide-react': { ArchiveX: 'ArchiveX', RotateCcw: 'RotateCcw' }, 'lucide-react-native': { ArchiveX: 'ArchiveX', RotateCcw: 'RotateCcw' },
       'expo-router': { useFocusEffect: engine.useFocusEffect }, '@/constants/tokens': { colors: {}, touch: { min: 44 } },
       '@/features/parity/utils': { idempotencyKey: randomUUID },
