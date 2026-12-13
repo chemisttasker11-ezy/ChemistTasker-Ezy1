@@ -552,6 +552,10 @@ if USE_PROD_DB and PROD_DB:
             ssl_require=True,
         )
     }
+    # Production reaches Postgres through Supabase's transaction pooler (PgBouncer),
+    # which cannot keep a server-side cursor between transactions: QuerySet.iterator()
+    # then fails with "cursor ... does not exist". Django's documented fix:
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 else:
     DATABASES = {
         "default": {
