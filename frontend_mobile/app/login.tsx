@@ -115,7 +115,7 @@ export default function LoginScreen() {
     await new Promise<void>((resolve) => {
       Alert.alert(
         'Use device authentication for this account?',
-        `Next time, you can sign in as ${userLabel} with ${availability.label} or your device screen lock.`,
+        `Next time, you can sign in as ${userLabel} with ${availability.methods ?? `${availability.label} or your device screen lock`}.`,
         [
           { text: 'Not now', style: 'cancel', onPress: () => resolve() },
           {

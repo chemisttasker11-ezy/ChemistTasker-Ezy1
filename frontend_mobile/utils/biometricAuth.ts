@@ -15,6 +15,8 @@ export type BiometricUser = {
 export type BiometricAvailability = {
   available: boolean;
   label: string;
+  /** Every way the device can unlock, e.g. "fingerprint, face or your screen lock (PIN, pattern or password)". */
+  methods?: string;
 };
 
 type LocalAuthenticationModule = {
@@ -51,6 +53,19 @@ function labelForTypes(types: number[]): string {
   return 'biometrics';
 }
 
+function methodsForTypes(types: number[], hasBiometrics: boolean): string {
+  const ios = Platform.OS === 'ios';
+  const names = hasBiometrics
+    ? [
+        types.includes(1) ? (ios ? 'Touch ID' : 'fingerprint') : null,
+        types.includes(2) ? (ios ? 'Face ID' : 'face') : null,
+        types.includes(3) ? 'iris' : null,
+      ].filter((name): name is string => Boolean(name))
+    : [];
+  const lock = ios ? 'your passcode' : 'your screen lock (PIN, pattern or password)';
+  return names.length ? `${names.join(', ')} or ${lock}` : lock;
+}
+
 export async function getBiometricAvailability(): Promise<BiometricAvailability> {
   try {
     if (Platform.OS === 'web') return { available: false, label: 'device authentication' };
@@ -73,6 +88,7 @@ export async function getBiometricAvailability(): Promise<BiometricAvailability>
     return {
       available: (hasHardware && isEnrolled) || level > 0,
       label: hasHardware && isEnrolled ? labelForTypes(types) : 'device PIN or passcode',
+      methods: methodsForTypes(types, hasHardware && isEnrolled),
     };
   } catch {
     return { available: false, label: 'biometrics' };
