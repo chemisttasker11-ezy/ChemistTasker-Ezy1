@@ -22,6 +22,7 @@ function home(options = {}) {
     'expo-router': { useFocusEffect: engine.useFocusEffect, useRouter: () => ({ push: route => navigations.push(route) }) },
     'lucide-react-native': Object.fromEntries(['Briefcase', 'CalendarCheck', 'Heart', 'Megaphone', 'Search', 'ShieldCheck', 'Sparkles', 'Store', 'UserRound'].map(name => [name, name])),
     '@chemisttasker/shared-core': api, '@/components/ui': ui,
+    '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
     '@/roles/shared/shifts/utils/getShiftPharmacyName': pharmacy,
     '@/roles/shared/dashboard/ManagerHome': homeUi, '@/roles/shared/dashboard/managerHomeLogic': manager,
     '@/roles/shared/dashboard/workerHomeLogic': worker, './explorerHomeModel': facts,
