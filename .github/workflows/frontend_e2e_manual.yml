@@ -165,6 +165,8 @@ jobs:
         run: node scripts/apply-reviewed-phase4-darklogo-appearance.mjs
       - name: Apply reviewed dashboard artwork and pharmacy address regions
         run: node scripts/apply-reviewed-dashboard-spots-appearance.mjs
+      - name: Apply reviewed desktop Shift Centre symbol regions
+        run: node scripts/apply-reviewed-shift-symbol-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e
