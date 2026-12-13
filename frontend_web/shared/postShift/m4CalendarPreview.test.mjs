@@ -470,7 +470,8 @@ function realPostShiftHost(persona, options = {}) {
   }, { TextEncoder, crypto: {
     randomUUID: () => '20000000-0000-4000-8000-000000000003',
     subtle: { digest: async (_algorithm, bytes) => createHash('sha256').update(bytes).digest() },
-  }, window: options.ownerExpiry ? { location: { pathname, get search() { return search; }, hash: '' } } : undefined,
+  }, window: { addEventListener() {}, removeEventListener() {},
+    ...(options.ownerExpiry ? { location: { pathname, get search() { return search; }, hash: '' } } : {}) },
     document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
     activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (cap, site) => cap === 'MANAGE_ROSTER' && site === 4 && options.manages !== false };

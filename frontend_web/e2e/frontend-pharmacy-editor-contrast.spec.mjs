@@ -67,6 +67,7 @@ for (const [mode, width, scale] of [
   ['dark', 390, 100], ['dark', 320, 130], ['light', 390, 100], ['light', 320, 130],
 ]) test(`owner pharmacy editor keeps nomination copy, fields and navigation legible at ${width}/${scale}% ${mode}`, async ({ page }) => {
   const { editor, origin, trace } = await setup(page, mode, width, scale);
+  await expect(editor.getByText('Only needed for public pharmacist posts.', { exact: false })).toBeVisible();
   const colors = await editor.evaluate(dialog => {
     const styles = node => {
       const css = getComputedStyle(node);
@@ -84,7 +85,7 @@ for (const [mode, width, scale] of [
       slackY: label.scrollHeight - label.clientHeight,
     }));
     return { paper: styles(dialog), heading: styles(exact('h6', 'Proprietor pharmacist')),
-      hint: styles(exact('p', 'You can finish pharmacy setup')), self: styles(exact('.MuiFormControlLabel-label', 'I am the proprietor pharmacist')),
+      hint: styles(exact('p', 'Only needed for public pharmacist posts.')), self: styles(exact('.MuiFormControlLabel-label', 'I am the proprietor pharmacist')),
       value: styles(field), input: styles(field.closest('.MuiOutlinedInput-root')), label: styles(mobile),
       outline: getComputedStyle(outlines).borderTopColor, tab: styles(dialog.querySelector('[role="tab"][aria-selected="true"]')),
       next: styles(exact('.MuiDialogActions-root button', 'Next')), labelsFit };
