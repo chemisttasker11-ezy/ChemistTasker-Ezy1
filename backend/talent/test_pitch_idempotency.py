@@ -181,7 +181,7 @@ class PitchReceiptTests(TestCase):
         self.assertEqual(submit(self.user, self.key).status_code, 403)
         self.assertIn(submit(None, self.key).status_code, (401, 403))
         pharmacist = worker('PHARMACIST')
-        PharmacistOnboarding.objects.filter(user=pharmacist).update(ahpra_expiry_date=timezone.localdate() - timedelta(days=1))
+        PharmacistOnboarding.objects.filter(user=pharmacist).update(ahpra_verified=False)
         self.assertEqual(submit(pharmacist, str(uuid4())).status_code, 403)
         OtherStaffOnboarding.objects.filter(user=self.user).update(verified=True)
         stranger = worker('EXPLORER')

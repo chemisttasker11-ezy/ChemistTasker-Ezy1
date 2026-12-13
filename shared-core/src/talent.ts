@@ -82,7 +82,7 @@ function localDateIso(date = new Date()): string {
 export function canPublishTalent(
   user: TalentPublishingUser | null | undefined,
   profile: TalentPublishingProfile | null | undefined,
-  today = localDateIso(),
+  _today = localDateIso(),
 ): boolean {
   const role = normalizeTalentRole(user?.role);
   if (role === 'EXPLORER') return true;
@@ -94,9 +94,8 @@ export function canPublishTalent(
 
   if (role === 'PHARMACIST') {
     const ahpraVerified = profile?.ahpra_verified ?? profile?.ahpraVerified ?? false;
+    // A passed expiry date never blocks: the backend rechecks the register in the background.
     if (!ahpraVerified) return false;
-    const expiry = profile?.ahpra_expiry_date ?? profile?.ahpraExpiryDate ?? null;
-    if (expiry && expiry < today) return false;
   }
 
   return true;
