@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import moment from 'moment';
 import ts from 'typescript';
 import { load } from '../../frontend_mobile/scripts/m4-notification-harness.cjs';
-const { formatSlotLabel } = load('../shared-core/src/utils/slotDisplay.ts', {});
+const { formatSlotLabel } = load('../shared-core/src/utils/slotDisplay.ts', {}, {}, ts);
 
 const source = readFileSync(process.env.WORKER_ROSTER_ACK_SOURCE
   || new URL('../src/components/roster/RosterWorkerAcknowledgements.tsx', import.meta.url), 'utf8');

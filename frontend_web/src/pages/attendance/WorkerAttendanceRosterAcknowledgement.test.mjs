@@ -4,7 +4,7 @@ import ts from 'typescript';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHookScheduler,jsx,deferred,load} from '../../../../frontend_mobile/scripts/m4-notification-harness.cjs';
-const {formatSlotHours,formatSlotDate,formatSlotLabel}=load('../shared-core/src/utils/slotDisplay.ts',{});
+const {formatSlotHours,formatSlotDate,formatSlotLabel}=load('../shared-core/src/utils/slotDisplay.ts', {}, {}, ts);
 const source=readFileSync(new URL('./WorkerAttendancePage.tsx',import.meta.url),'utf8');
 const text=(node)=>typeof node==='string'||typeof node==='number'?String(node):Array.isArray(node)?node.map(text).join(' '):node&&typeof node==='object'?text(node.props?.children):'';
 const button=tree=>tree.find(n=>n.type==='Button'&&text(n)==='Acknowledge week');
