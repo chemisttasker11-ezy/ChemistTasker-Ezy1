@@ -50,7 +50,7 @@ function fixture(platform) {
   const icons = new Proxy({}, { get: (_, name) => String(name) });
   const tokens = load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
   const shared = { ...react, '@chemisttasker/shared-core': { ...api, ...controller },
-    'react-native': native, 'react-native-paper': paper, '@mui/material': mui,
+    'react-native': native, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, '@mui/material': mui,
     '@/context/AuthContext': auth, '@/utils/authSession': session,
     '../../contexts/AuthContext': auth, '../../../landing_next/shared/browser-session': session };
   const Component = load(platform === 'native' ? 'features/ratings/PharmacyWorkerBlockControl.tsx'

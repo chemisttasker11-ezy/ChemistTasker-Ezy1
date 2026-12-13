@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
-    Button,
-    Checkbox,
-    Chip,
-    Dialog,
-    Divider,
-    Menu,
-    Portal,
-    RadioButton,
-    Text,
-    TextInput,
+  Button,
+  Checkbox,
+  Chip,
+  Divider,
+  Menu,
+  Portal,
+  RadioButton,
+  Text,
+  TextInput,
 } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import {
     approveMembershipApplicationService,
     previewMembershipApplicationAwardService,

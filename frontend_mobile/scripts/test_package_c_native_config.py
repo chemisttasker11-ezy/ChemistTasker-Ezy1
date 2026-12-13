@@ -56,9 +56,9 @@ def require_ios_password_enrollment(flow):
                            if line.strip() and not line.lstrip().startswith('#'))
     sequence = '\n'.join((
         '- tapOn: "Sign in"', '- runFlow:', 'when:', 'platform: iOS', 'commands:',
-        '- extendedWaitUntil:', 'visible: "^Use device authentication for this account[?]$"',
+        '- extendedWaitUntil:', 'visible: "^Sign in faster next time$"',
         'timeout: 30000', '- tapOn: "^Not now$"', '- extendedWaitUntil:',
-        'notVisible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        'notVisible: "^Sign in faster next time$"', 'timeout: 30000',
         '- extendedWaitUntil:',
     ))
     assert normalized.count(sequence) == 2, 'Both fresh iOS password logins must resolve enrollment before observing the destination.'
@@ -176,7 +176,7 @@ class PackageCNativeConfigurationTests(unittest.TestCase):
         flow = FLOW.read_text()
         for predicate in ('visible', 'notVisible'):
             old = ('      - extendedWaitUntil:\n'
-                   f'          {predicate}: "^Use device authentication for this account[?]$"\n'
+                   f'          {predicate}: "^Sign in faster next time$"\n'
                    '          timeout: 30000\n')
             for changed in (flow.replace(old, '', 1), ''.join(flow.rsplit(old, 1))):
                 with self.subTest(predicate=predicate), self.assertRaises(AssertionError):

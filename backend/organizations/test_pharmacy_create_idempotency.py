@@ -184,3 +184,17 @@ class PharmacyCreateIdempotencyTests(TestCase):
         self.assertEqual(response.status_code, 409, response.content)
         self.assertEqual(response.data['pharmacy_id'], first.data['id'])
         self.assertEqual(Pharmacy.objects.filter(idempotency_key=self.key).count(), 1)
+
+
+class PharmacyRejectedSaveLoggingTests(TestCase):
+    def test_rejected_create_logs_fields_and_codes_without_values(self):
+        owner, _ = make_owner_with_pharmacy()
+        with self.assertLogs('organizations.views', 'WARNING') as logs:
+            response = client_for(owner).post(
+                '/api/v1/pharmacies/', {'name': 'Rejected Pharmacy', 'abn': '12-ABC'}, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        line = '\n'.join(logs.output)
+        self.assertIn(f'Pharmacy create rejected for user {owner.pk}', line)
+        self.assertIn("'abn': ['invalid']", line)
+        self.assertNotIn('12-ABC', line)
+        self.assertNotIn('Rejected Pharmacy', line)

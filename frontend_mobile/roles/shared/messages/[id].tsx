@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
-import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Dialog, Portal } from 'react-native-paper';
+import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Portal } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { ContentState } from '@/components/ui/ContentState';
 import { colors, space, themed } from '@/constants/tokens';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';

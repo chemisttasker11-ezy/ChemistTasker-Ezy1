@@ -186,7 +186,7 @@ test('weekly counts and actionable team cover stay separate when collapsed', asy
   await expect(summary).toHaveText('Assigned · 1');
   const cover = page.getByRole('region', { name: 'Team cover requests' });
   await expect(cover).toContainText('Team cover · 1');
-  await expect(cover).toContainText('once a manager approves');
+  await expect(cover).toContainText('explicitly releases them');
   await expect(cover).toContainText('Mon, 7 Dec 2026 · 9:00 AM – 5:00 PM · Sydney time');
   await expect(cover).toContainText('invited colleagues');
   await cover.getByRole('button', { name: 'Hide team cover' }).click();
@@ -212,5 +212,37 @@ test('released assignments stay in history with no active count or manage action
   await expect(agenda.getByText('Released for cover')).toBeVisible();
   await expect(agenda.getByRole('group', { name: 'Weekly roster summary' })).toHaveCount(0);
   await expect(agenda.getByRole('button', { name: /Manage/ })).toHaveCount(0);
+  expect(trace.writes).toEqual([]);
+});
+
+test('an overnight roster assignment appears on both calendar days with pharmacy wall time', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await fixture(page, roleUsers.pharmacist, route => json(route, [BETA]));
+  await page.route('**/roster-worker/?**', route => json(route, [{
+    id: 381, slot_date: WEEK, user: roleUsers.pharmacist.id, slot: 382, shift: 383,
+    user_detail: { id: roleUsers.pharmacist.id, first_name: 'Overnight', last_name: 'Fixture' },
+    slot_detail: { id: 382, date: WEEK, start_time: '21:00:00', end_time: '06:00:00' },
+    shift_detail: { id: 383, pharmacy_name: BETA.name, role_needed: 'PHARMACIST', visibility: 'PRIVATE' },
+  }]));
+  await page.goto(roleUrl('pharmacist') + '?pharmacy=102');
+  await expect(page.locator('.rbc-event').filter({ hasText: 'Overnight Fixture' })).toHaveCount(2);
+});
+
+test('failed roster refresh keeps matching rows read-only until the read recovers', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const trace = await fixture(page, roleUsers.pharmacist, route => json(route, [BETA]));
+  await page.goto(roleUrl('pharmacist') + '?pharmacy=102');
+  const agenda = page.getByRole('region', { name: 'My weekly roster agenda' });
+  await expect(agenda.getByRole('button', { name: /Manage/ })).toHaveCount(1);
+  const fail = route => json(route, { detail: 'Synthetic outage' }, 503);
+  await page.route('**/roster-worker/?**', fail);
+  await agenda.getByRole('button', { name: 'This week', exact: true }).click();
+  const error = page.getByRole('alert').filter({ hasText: 'We couldn’t refresh your roster' });
+  await expect(error).toBeVisible();
+  await expect(agenda.getByText(/9:15 AM – 10:45 AM/)).toBeVisible();
+  await expect(agenda.getByRole('button', { name: /Manage/ })).toHaveCount(0);
+  await page.unroute('**/roster-worker/?**', fail);
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(agenda.getByRole('button', { name: /Manage/ })).toHaveCount(1);
   expect(trace.writes).toEqual([]);
 });

@@ -86,7 +86,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit, embedded = false
     action={disclosure ? <Button mode="text" accessibilityLabel={expanded ? 'Hide team cover' : 'Show team cover'}
       accessibilityState={{ expanded }} disabled={busy || !!preview || !!approve}
       contentStyle={{ minHeight: 44 }} onPress={() => setExpanded(!expanded)}>{expanded ? 'Hide' : 'Show'}</Button> : undefined}
-    description={!embedded || (show && count > 0) ? 'A colleague can take a shift once a manager approves. Until then, it stays with whoever is rostered.' : undefined}>
+    description={!embedded || (show && count > 0) ? 'The shift stays with the rostered worker until a manager approves a replacement or explicitly releases them.' : undefined}>
     {show ? <>
     {!readIssue ? <Button mode="outlined" disabled={busy || loading} onPress={() => void load()}>Refresh team cover</Button> : null}
     {loading ? <ActivityIndicator accessibilityLabel="Loading team cover" /> : null}

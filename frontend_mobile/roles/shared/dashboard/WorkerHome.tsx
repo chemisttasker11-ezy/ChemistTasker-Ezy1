@@ -1,4 +1,4 @@
-import { formatSlotHours } from '@chemisttasker/shared-core';
+import { formatSlotDate, formatSlotHours, formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -90,13 +90,6 @@ const valueOf = <T,>(result: PromiseSettledResult<T>): T | null => (result.statu
 const asList = <T,>(value: unknown): T[] =>
   Array.isArray(value) ? value : Array.isArray((value as any)?.results) ? (value as any).results : [];
 const ROWS = 4;
-
-/** A dashboard shift's start, from its ISO datetime or its date. */
-function previewStart(shift: { date?: string; start_datetime?: string; startDatetime?: string }): Date | null {
-  const iso = shift.start_datetime || shift.startDatetime;
-  const parsed = iso ? new Date(iso) : null;
-  return parsed && !Number.isNaN(parsed.getTime()) ? parsed : slotStart(shift.date);
-}
 
 /** Latest timesheet period per pharmacy: the hours a worker is building up right now. */
 function currentHours(rows: HoursRow[]): HoursRow[] {
@@ -359,14 +352,14 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       <ThisWeek data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} platform={platform} />
       {platform ? (
         <>
-          <ShiftsForYou data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} />
+          <ShiftsForYou data={data} loading={loading} persona={persona} go={go} onRetry={refresh} />
           <Money data={data} loading={loading} persona={persona} go={go} onRetry={refresh} />
         </>
       ) : (
         <>
           <Requests data={data} loading={loading} now={now} go={go} persona={persona} onRetry={refresh} />
           <Hours data={data} loading={loading} go={go} onRetry={refresh} />
-          <ShiftsForYou data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} community />
+          <ShiftsForYou data={data} loading={loading} persona={persona} go={go} onRetry={refresh} community />
         </>
       )}
     </HomeScroll>
@@ -494,7 +487,7 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
   );
 }
 
-function ShiftsForYou({ data, loading, now, persona, go, onRetry, community = false }: BlockProps & { now: Date; persona: string; community?: boolean }) {
+function ShiftsForYou({ data, loading, persona, go, onRetry, community = false }: BlockProps & { persona: string; community?: boolean }) {
   // The compatibility fallback is public discovery, not a recommendation for the active workspace.
   const { title, shifts, browseLabel, route } = workerMatchSurface(persona, community, data?.dashboard);
   const browse = () => go(route);
@@ -515,14 +508,16 @@ function ShiftsForYou({ data, loading, now, persona, go, onRetry, community = fa
       ) : (
         <Rows>
           {shifts.slice(0, ROWS).map((shift) => {
-            const start = previewStart(shift);
+            const when = shift.date && shift.start_time && shift.end_time
+              ? formatSlotLabel({ date: shift.date, startTime: shift.start_time, endTime: shift.end_time })
+              : formatSlotDate(shift.date);
             return (
               <ItemRow
                 key={shift.id}
                 icon={<Store />}
                 tone="blue"
                 label={getShiftPharmacyName(shift)}
-                detail={[start ? `${formatDay(start, now)}${shift.start_datetime || shift.startDatetime ? `, ${formatTime(start.toTimeString())}` : ''}` : null, shift.reason, shift.status ? roleWord(shift.status) : null].filter(Boolean).join(', ') || undefined}
+                detail={[when, shift.reason, shift.status ? roleWord(shift.status) : null].filter(Boolean).join(', ') || undefined}
                 onPress={() => go(`/${persona}/shifts/${shift.id}`)}
               />
             );

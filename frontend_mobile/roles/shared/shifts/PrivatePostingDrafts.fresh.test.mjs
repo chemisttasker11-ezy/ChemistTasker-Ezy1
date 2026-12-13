@@ -28,7 +28,7 @@ function setup() {
     react,
     'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},
     'react-native':{View:'View',ScrollView:'ScrollView',Alert:{alert:(...args)=>alerts.push(args)}},
-    'react-native-paper':{Button:'Button',Dialog:Object.assign('Dialog',{Title:'DialogTitle',ScrollArea:'DialogScrollArea',Actions:'DialogActions'}),Portal:'Portal',Text:'Text'},
+    '@/components/ui/Dialog':{Dialog:Object.assign('Dialog',{Title:'DialogTitle',ScrollArea:'DialogScrollArea',Actions:'DialogActions'})},'react-native-paper':{Button:'Button',Dialog:Object.assign('Dialog',{Title:'DialogTitle',ScrollArea:'DialogScrollArea',Actions:'DialogActions'}),Portal:'Portal',Text:'Text'},
     '@chemisttasker/shared-core':{
       capturePrivatePostingDraft:(draft,hours)=>plain(hours === undefined ? draft :
         {...draft, escalationDates:{}, automaticWidening:{everyHours:hours}}),

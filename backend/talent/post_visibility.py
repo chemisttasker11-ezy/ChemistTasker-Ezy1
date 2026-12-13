@@ -55,9 +55,8 @@ def discoverable_talent_posts(queryset):
     professional_author = User.objects.filter(
         pk=OuterRef('_talent_author_id'), role__in=PROFESSIONAL_ROLES,
     )
-    pharmacists = _current_professional_profiles(PharmacistOnboarding, 'PHARMACIST').filter(
-        Q(ahpra_expiry_date__isnull=True) | Q(ahpra_expiry_date__gte=today), ahpra_verified=True,
-    )
+    # A passed expiry date doesn't hide a listing; the register is rechecked in the background.
+    pharmacists = _current_professional_profiles(PharmacistOnboarding, 'PHARMACIST').filter(ahpra_verified=True)
     staff = _current_professional_profiles(OtherStaffOnboarding, 'OTHER_STAFF')
     undifferentiated_legacy = Q(role_category__isnull=True) | Q(role_category='')
     queryset = queryset.filter(

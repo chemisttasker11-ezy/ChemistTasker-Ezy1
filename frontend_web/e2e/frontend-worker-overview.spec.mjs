@@ -164,23 +164,22 @@ test('denied worker summary cannot show public fallback as worker data', async (
   expect(writes).toEqual([]);
 });
 
-test('denied worker with membership gets direct availability route and keeps workspace selector', async ({ page }) => {
+test('denied worker can switch to an authorised pharmacy from the recovery action', async ({ page }) => {
   const { reads, writes } = await fixture(page, {
     hasMembership: true,
-    reply: reads => reads.at(-1).path.endsWith('/explorer/') ? [populated, 200] : [{ detail: 'Synthetic denied' }, 403],
+    reply: reads => reads.at(-1).workspace === 'internal' || reads.at(-1).path.endsWith('/explorer/')
+      ? [populated, 200] : [{ detail: 'Synthetic denied' }, 403],
   });
   await page.goto('/dashboard/pharmacist/overview');
   const scope = page.locator('[data-worker-overview]');
   await expect(scope.getByText('You don’t have access to this overview.')).toBeVisible();
-  await expect(scope.getByText(/Use the workspace selector/)).toHaveCount(0);
   await expect(scope.getByRole('region', { name: 'My shifts' })).toHaveCount(0);
   await expect(scope.getByRole('region', { name: 'Invoices' })).toHaveCount(0);
-  await expect(scope.getByRole('button', { name: 'Reload overview' })).toHaveCount(0);
-  await expect(scope.getByRole('button', { name: 'Browse public shifts' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Select pharmacy workspace/ })).toBeVisible();
-  expect(reads.map(read => read.path)).toEqual(['/api/v1/dashboard/pharmacist/', '/api/v1/dashboard/explorer/']);
-  await scope.getByRole('button', { name: 'Edit availability', exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/availability(?:[?#]|$)/);
+  await expect(scope.getByRole('button', { name: 'Edit availability', exact: true })).toHaveCount(0);
+  await scope.getByRole('button', { name: 'Switch workspace' }).click();
+  await page.getByRole('menu', { name: 'Available pharmacy workspaces' }).getByRole('menuitem', { name: /Harbourview/ }).click();
+  await expect(scope.getByRole('region', { name: 'My shifts' })).toBeVisible();
+  expect(reads.at(-1)).toMatchObject({ workspace: 'internal', pharmacyId: '101' });
   expect(writes).toEqual([]);
 });
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Checkbox, Dialog, HelperText, Text } from 'react-native-paper';
+import { Button, Checkbox, HelperText, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { ApiError, getCalendarDraftRoster, reassignCalendarWorkNoteOccurrence } from '@chemisttasker/shared-core';
 import { withCalendarRequestBudget } from './calendarModel';
 

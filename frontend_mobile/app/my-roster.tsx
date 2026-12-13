@@ -1,7 +1,8 @@
 import { formatSlotLabel, formatSlotClock } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Button, Chip, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Chip, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import {
   claimShiftService,
@@ -528,7 +529,10 @@ function MyRosterScreenInner({
   };
 
   const openCount = openShifts.reduce((count, shift) => count + openShiftSlots(shift).length, 0);
-  const assignedCount = assignments.filter(row => !row.coverReleasedAt && !row.cover_released_at).length;
+  const isReleased = (row: (typeof assignments)[number]) => Boolean(row.coverReleasedAt || row.cover_released_at);
+  const assigned = assignments.filter(row => !isReleased(row));
+  const history = assignments.filter(isReleased);
+  const assignedCount = assigned.length;
   const pendingRequests = requests.filter((row) => String(row?.status || '').toUpperCase() === 'PENDING');
   const summary = [
     { label: 'Assigned', value: assignedCount },
@@ -629,11 +633,13 @@ function MyRosterScreenInner({
 
       {showWeek && rosterLoad === 'ready' ? <>
       {summary.length > 0 ? <MetricGrid reflowText minItemWidth={120} items={summary} /> : null}
-      {assignments.length ? (
-        <Section title={assignedCount ? "My shifts" : "Shift history"}>
-          {assignments.map((row, index) => {
+      {assigned.length === 0 && <ContentState kind="empty" title="No shifts assigned this week" compact />}
+      {([{ title: 'My shifts', rows: assigned }, { title: 'Shift history', rows: history }])
+        .filter(group => group.rows.length > 0).map(({ title, rows }) => (
+        <Section key={title} title={title}>
+          {rows.map((row, index) => {
             const leave = assignmentLeave(row);
-            const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
+            const retained = isReleased(row);
             const leaveStatus = String(leave?.status || '').toUpperCase();
             return (
               <View key={row.id ?? index} style={{ gap: 8 }}>
@@ -655,9 +661,7 @@ function MyRosterScreenInner({
             );
           })}
         </Section>
-      ) : (
-        <ContentState kind="empty" title="No shifts assigned this week" compact />
-      )}
+      ))}
 
       {openCount > 0 ? (
         <Section title="Open shifts">

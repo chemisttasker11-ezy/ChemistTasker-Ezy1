@@ -135,13 +135,13 @@ const workSummaryGrid = {
 } as const;
 
 export default function WorkerOverviewWorkspace({
-  pharmacist, context, firstName, internal, canChooseWorkspace, state, data, schedule, retrySchedule, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
+  pharmacist, context, firstName, internal, chooseWorkspace, state, data, schedule, retrySchedule, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
 }: {
   pharmacist: boolean;
   context: string;
   firstName?: string;
   internal: boolean;
-  canChooseWorkspace: boolean;
+  chooseWorkspace?: () => void;
   state: "loading" | "ready" | "error" | "denied";
   data: {
     shifts?: DashboardShiftPreview[];
@@ -221,8 +221,8 @@ export default function WorkerOverviewWorkspace({
         <Alert severity={state === "denied" ? "info" : "error"}>
           <Typography fontWeight={600}>{state === "denied" ? "You don’t have access to this overview." : "We couldn’t load your overview."}</Typography>
           {state === "denied" ? (
-            canChooseWorkspace
-              ? <Button color="inherit" variant="outlined" onClick={updateAvailability} sx={{ mt: 1, minHeight: 44 }}>Edit availability</Button>
+            chooseWorkspace
+              ? <Button color="inherit" variant="outlined" onClick={chooseWorkspace} sx={{ mt: 1, minHeight: 44 }}>Switch workspace</Button>
               : <Button color="inherit" variant="outlined" onClick={browse} sx={{ mt: 1, minHeight: 44 }}>{browseLabel}</Button>
           ) : (
             <Button color="inherit" variant="outlined" onClick={() => { heading.current?.focus(); retry(); }} sx={{ mt: 1, minHeight: 44 }}>Reload overview</Button>

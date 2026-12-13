@@ -134,7 +134,7 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
     react: hooks,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' },
     '@mui/material': names, 'lucide-react': names, 'lucide-react-native': names,
-    'react-native': { ...native, Text: 'Text' }, 'react-native-paper': paper,
+    'react-native': { ...native, Text: 'Text' }, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     '@/components/ui': nativeUI, '@/constants/tokens': nativeTokens,
     moment: () => ({ format: () => '' }),
     'react-router-dom': {

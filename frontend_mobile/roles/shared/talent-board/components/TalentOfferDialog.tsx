@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { ScrollView, View } from 'react-native';
 import { fetchAllActiveShifts, offerShiftByTalentReference, talentShiftOfferChoices, type Shift } from '@chemisttasker/shared-core';
 

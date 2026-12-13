@@ -167,6 +167,16 @@ test('worker Home keeps the recommendation rows and guarded board context across
   assert.doesNotMatch(JSON.stringify(fallback), /Bay Pharmacy/);
 });
 
+test('recommendation uses the pharmacy wall date and time, including overnight, not the device date', async () => {
+  const h = fixture('PHARMACIST', '2026-12-11T12:30Z');
+  h.state.response = { recommended_shifts: [{
+    id: 37, pharmacy_name: 'Sydney Pharmacy', date: '2026-12-12',
+    start_time: '22:30:00', end_time: '06:00:00', start_datetime: '2026-12-12T11:30:00Z',
+  }] };
+  const row = h.card(await h.render()).props.children.props.children[0];
+  assert.match(row.props.detail, /Sat, 12 Dec 2026 · 10:30 PM – 6:00 AM \(next day\)/);
+});
+
 test('Expo Worker Home uses scoped roster timing for its card and attendance shortcut', async () => {
   const overnight = rosterRow({ assignment_id: 8, slot_date: '2026-10-03', pharmacy_name: 'NSW Pharmacy',
     request_timing: { timezone: 'Australia/Sydney', starts_at: '2026-10-03T22:00:00+10:00', ends_at: '2026-10-04T06:00:00+11:00' } });

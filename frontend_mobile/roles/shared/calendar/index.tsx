@@ -6,7 +6,6 @@ import {
   Card,
   Checkbox,
   Chip,
-  Dialog,
   Divider,
   HelperText,
   Icon,
@@ -18,6 +17,7 @@ import {
   TextInput,
   useTheme,
 } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { GuardedDatePickerModal as DatePickerModal, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
 import { SafeAreaView } from 'react-native-safe-area-context';

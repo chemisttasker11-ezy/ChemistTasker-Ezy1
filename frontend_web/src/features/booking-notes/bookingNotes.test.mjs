@@ -75,7 +75,7 @@ function app(platform, { readOnly = false, instances = 1, workerParent = null } 
     } }).outputText;
     const modules = {
       react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-      '@mui/material': ui, 'react-native-paper': ui,
+      '@mui/material': ui, 'react-native-paper': ui, '@/components/ui/Dialog': ui,
       'react-native': { View: 'View', ScrollView: 'ScrollView', Pressable: 'Pressable', AppState: events,
         StyleSheet: { create: value => value }, Linking: { openURL() {} }, Platform: { select: value => value.default } },
       'expo-router': { useFocusEffect: engine.useFocusEffect, useRouter: () => ({ push: value => state.routes.push(value) }) }, '@/features/parity/utils': { idempotencyKey: randomUUID },

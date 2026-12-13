@@ -4,7 +4,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { fetchPharmaciesService, deletePharmacy, PharmacyDTO, getPharmacyClaims, updatePharmacyClaim } from '@chemisttasker/shared-core';
 import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
 import PharmaciesListView, { type StaffCount } from '@/roles/shared/pharmacies/PharmaciesListView';
-import { Button, Dialog, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
+import { Button, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { ContentState } from '@/components/ui';
 
 type ClaimStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';

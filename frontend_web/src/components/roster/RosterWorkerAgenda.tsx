@@ -146,7 +146,7 @@ export default function RosterWorkerAgenda({ assignments, userId, calendarDate, 
                             <Chip size="small" label={status} sx={{ mt: 1, height: 'auto', minHeight: 26, borderRadius: '7px', fontWeight: 750, bgcolor: section.id === 'open' ? '#FFF3DE' : section.id === 'request' ? '#E9F6FA' : '#F0EDFA', color: section.id === 'open' ? '#795000' : section.id === 'request' ? '#075B71' : '#5222B8', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 } }} />
                           </Box>
                         </Stack>
-                        {section.id !== 'history' && <Button onClick={() => onSelect(item)} fullWidth variant={section.id === 'open' ? 'contained' : 'outlined'} endIcon={<ArrowForwardRoundedIcon />}
+                        {!failed && section.id !== 'history' && <Button onClick={() => onSelect(item)} fullWidth variant={section.id === 'open' ? 'contained' : 'outlined'} endIcon={<ArrowForwardRoundedIcon />}
                           aria-label={(section.id === 'open' ? 'Review claim for ' : 'Manage ') + (item.shift_detail?.pharmacy_name || 'shift') + ' ' + date.format('D MMM')}
                           sx={{
                             mt: 1.5, minHeight: 44, fontWeight: 800, textTransform: 'none', borderRadius: '9px',

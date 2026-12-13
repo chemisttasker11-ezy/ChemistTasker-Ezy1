@@ -157,7 +157,7 @@ try{
    assert.equal(await button('Request Booking').count(),0);
    assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
   }else if(name==='pharmacist-profile-gate'||name==='otherstaff-blocked'){
-   await visible(text('Public Talent profile verification required'));
+   await visible(text('Verify your profile to publish'));
    assert.equal(await editor.count(),0);
    assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
    await frame('profile-gate');
@@ -174,7 +174,16 @@ try{
    await frame('eligible-editor');
    await button('Cancel').click();
    await editor.waitFor({state:'hidden'});
-   await visible(text('Synthetic Talent '+account));
+   if(name.endsWith('-legacy'))await visible(text('Synthetic Talent '+account));
+   else{
+    // The publish route is its own page: no candidate list behind the form, and it reopens from there.
+    assert.equal(await text('Synthetic Talent '+account).count(),0);
+    await frame('publish-page');
+    await keypress(button('Publish availability'));
+    await visible(editor);
+    await button('Cancel').click();
+    await editor.waitFor({state:'hidden'});
+   }
    assert.equal(await button('Request Booking').count(),0);
    assert.equal(await editor.count(),0);
    assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));

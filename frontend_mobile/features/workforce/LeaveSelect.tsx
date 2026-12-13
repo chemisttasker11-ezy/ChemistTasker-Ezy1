@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Portal, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 
 export function LeaveSelect({ label, value, options, disabled, onChange }: {
   label: string; value: string; options: Array<{ value: string; label: string }>; disabled?: boolean; onChange: (value: string) => void;

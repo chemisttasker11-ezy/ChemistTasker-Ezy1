@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { agreementEmailStatus, bookingAgreements, type BookingAgreementSummary } from '@chemisttasker/shared-core';

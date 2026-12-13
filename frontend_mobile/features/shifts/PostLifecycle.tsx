@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, TouchableOpacity } from 'react-native';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Portal, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { ArchiveX, RotateCcw } from 'lucide-react-native';
 import { postLifecycleReasonValid, type Shift } from '@chemisttasker/shared-core';
 import { colors, touch } from '@/constants/tokens';

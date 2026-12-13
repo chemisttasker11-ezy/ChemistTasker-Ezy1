@@ -14,7 +14,7 @@ function harness(kind='panel'){
   const paper=Object.fromEntries(['Button','Chip','Text','TextInput','Divider','Portal'].map(name=>[name,name]));
   for(const [name,parts] of [['Card',['Content']],['Dialog',['Title','ScrollArea','Actions']],['Menu',['Item']],['Checkbox',['Item']],['RadioButton',['Group','Item']]])paper[name]=Object.assign(new String(name),Object.fromEntries(parts.map(part=>[part,`${name}.${part}`])));
   const common={react:hooks.react,'react/jsx-runtime':{jsx,jsxs:jsx},
-    'react-native':{View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}},'react-native-paper':paper,
+    'react-native':{View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}},'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},
     '@/constants/tokens': require('./tokens-fixture.cjs'),'@/context/AuthContext':{useAuth:()=>({user:state.user})},'@/utils/authSession':{getSessionGeneration:()=>state.session},
     './types':{surfaceTokens:{primary:'purple',error:'red',bgDark:'white',textMuted:'gray'}},

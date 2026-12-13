@@ -37,7 +37,7 @@ function harness({ operationsOnly = false } = {}) {
   for (const [name, parts] of [['Card', ['Content']], ['Dialog', ['Title','ScrollArea','Actions']], ['Menu',['Item']]]) paper[name] = Object.assign(new String(name), Object.fromEntries(parts.map(part => [part, `${name}.${part}`])));
   paper.useTheme = () => ({ colors: { primary: 'blue', error: 'red' } });
   const router = { setParams: params => { state.params = { ...state.params, ...params }; }, push() {}, replace() {} };
-  const modules = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': paper,
+  const modules = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     'expo-router': { useFocusEffect: engine.useFocusEffect, useLocalSearchParams: () => state.params, useRouter: () => router },
     '@chemisttasker/shared-core': core, '@/constants/tokens': require('./tokens-fixture.cjs'), '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
     '@/utils/authSession': { getSessionGeneration: () => state.session },
@@ -227,7 +227,7 @@ function kpiHarness({ manager = false, crossBorder = false } = {}) {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', Platform: { OS: 'ios' },
       AccessibilityInfo: { announceForAccessibility: value => state.announcements.push(value) } },
-    'react-native-paper': paper, 'expo-crypto': { randomUUID },
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, 'expo-crypto': { randomUUID },
     '@chemisttasker/shared-core': api,
   }, { AbortController }).default;
   const settle = () => engine.settle(() => jsx(screen, { pharmacy: 4, name: 'North Pharmacy' }));
@@ -383,7 +383,7 @@ function plannerHarness() {
   paper.useTheme = () => ({ colors: {} });
   const screen = load('roles/shared/calendar/CalendarWeekDrafts.tsx', {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { ScrollView: 'ScrollView', View: 'View' },
-    'react-native-paper': paper, 'date-fns': dates,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, 'date-fns': dates,
     '@chemisttasker/shared-core': {
       ApiError, getCalendarDrafts: async () => ({ items: [draft] }), getCalendarTaskStarters: async () => ({ items: [] }),
       getCalendarWeekSummary: async () => null,

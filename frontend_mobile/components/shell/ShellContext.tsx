@@ -14,6 +14,8 @@ export type ShellTab = {
   match?: string[];
   /** Replaces the default tab navigation (the layout's guarded replace/push). */
   onPress?: () => void;
+  /** Explicit route for a tab whose destination includes an active pharmacy. */
+  sharedToolHref?: string;
 };
 
 export type MoreItem = {

@@ -82,6 +82,8 @@ type TalentBoardProps = {
   canRequestBookingOverride?: boolean;
   hidePitchButton?: boolean;
   openPitchOnMount?: boolean;
+  /** The Publish availability route: a page of its own, without the candidate list. */
+  publishOnly?: boolean;
 };
 
 export function TalentBoardInner({
@@ -94,6 +96,7 @@ export function TalentBoardInner({
   canRequestBookingOverride,
   hidePitchButton = false,
   openPitchOnMount = false,
+  publishOnly: publishOnlyRoute = false,
 }: TalentBoardProps) {
   const { user } = useAuth();
   const router = useRouter();
@@ -1048,7 +1051,9 @@ export function TalentBoardInner({
     }
   }, [deleteConfirmState, reload, resetPitchForm]);
 
-  const showPitchButton = !publicMode && !hidePitchButton && canPitch;
+  // The publish route is a page of its own: the candidate list behind the form was a dead end.
+  const publishOnly = publishOnlyRoute && !publicMode;
+  const showPitchButton = !publicMode && !hidePitchButton && canPitch && !publishOnly;
   const requestedPitchOpened = useRef(false);
   useEffect(() => {
     if (!openPitchOnMount) requestedPitchOpened.current = false;
@@ -1136,9 +1141,9 @@ export function TalentBoardInner({
         ) : null}
         {isTalentStaff && eligibilityStatus === 'ineligible' && staffPublicAccess === false ? (
           <View style={styles.emptyBox}>
-            <Text variant="titleMedium" style={{ fontWeight: '700' }}>Public Talent profile verification required</Text>
+            <Text variant="titleMedium" style={{ fontWeight: '700' }}>Verify your profile to publish</Text>
             <Text style={styles.subtitle}>
-              Your pharmacy invitation gives you internal access. Verify your public-platform profile before publishing availability.
+              Verify your mobile number, profile{normalizedRole === 'PHARMACIST' ? ' and AHPRA registration' : ''} before publishing availability.
             </Text>
             <Button
               mode="outlined"
@@ -1148,6 +1153,21 @@ export function TalentBoardInner({
             </Button>
           </View>
         ) : null}
+        {publishOnly ? (
+          <View style={{ gap: 12 }}>
+            <Text variant="headlineSmall" style={styles.title}>Publish availability</Text>
+            <Text style={styles.subtitle}>
+              Choose your dates, where you are and how far you will travel, and the work you want. Pharmacies on ChemistTasker can then offer you shifts.
+            </Text>
+            {canPitch ? (
+              <Button mode="contained" icon="calendar-plus" contentStyle={styles.readAction} onPress={() => setPitchOpen(true)}>
+                Publish availability
+              </Button>
+            ) : isTalentStaff && (eligibilityStatus === 'loading' || eligibilityStatus === 'idle') ? (
+              <Text style={styles.subtitle}>Checking your profile...</Text>
+            ) : null}
+          </View>
+        ) : (<>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text variant="headlineSmall" style={styles.title}>Find talent</Text>
@@ -1214,6 +1234,7 @@ export function TalentBoardInner({
             <Button mode="outlined" disabled={page >= pageCount} onPress={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
           </View>
         )}
+        </>)}
       </ScrollView>
       {showPitchButton ? (
         <TouchableOpacity

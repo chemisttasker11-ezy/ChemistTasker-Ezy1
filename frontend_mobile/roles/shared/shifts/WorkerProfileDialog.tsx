@@ -2,7 +2,8 @@
 // the CV and Message come only with Confirmed (owner decision 2026-10-14); the backend leaves contact out of History.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, Share, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { FileText, Mail, MessageSquare, Phone } from 'lucide-react-native';
 import { useRouter } from 'expo-router';

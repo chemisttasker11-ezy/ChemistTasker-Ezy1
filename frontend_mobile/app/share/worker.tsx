@@ -18,9 +18,9 @@ function nextPageUrl(next: string | null | undefined): number | null {
 }
 
 const workerDestinations = {
-  PHARMACIST: { profile: '/pharmacist/profile', talent: '/pharmacist/talent-board' },
-  OTHER_STAFF: { profile: '/otherstaff/profile', talent: '/otherstaff/talent-board' },
-  EXPLORER: { profile: '/explorer/profile', talent: '/explorer/talent-board' },
+  PHARMACIST: { profile: '/pharmacist/profile', talent: '/pharmacist/talent-board', publish: '/pharmacist/publish-availability' },
+  OTHER_STAFF: { profile: '/otherstaff/profile', talent: '/otherstaff/talent-board', publish: '/otherstaff/publish-availability' },
+  EXPLORER: { profile: '/explorer/profile', talent: '/explorer/talent-board', publish: '/explorer/talent-board' },
 } as const;
 
 function workerDestination(role?: string) {
@@ -109,8 +109,8 @@ function WorkerQrBody({ userId, role, pending, generation }: { userId: number; r
         {showQr ? <ShareQr kind="worker" value={code} origin={publicWebOrigin()} /> : null}
         <Button mode="outlined" icon="share-variant" contentStyle={styles.action} onPress={() => void share()}>Share public link</Button>
       </Card.Content></Card> : <>
-        <Text style={styles.muted}>You don’t have a public listing to share yet. Open the Talent Board to create or check your listing. Anonymous and unpublished listings can’t be shared by QR.</Text>
-        <Button mode="contained" contentStyle={styles.action} onPress={() => router.push(destination.talent)}>Open Talent Board</Button>
+        <Text style={styles.muted}>You don’t have a public listing to share yet. Publish your availability to create one. Anonymous and unpublished listings can’t be shared by QR.</Text>
+        <Button mode="contained" contentStyle={styles.action} onPress={() => router.push(destination.publish)}>Publish availability</Button>
         <Button mode="outlined" contentStyle={styles.action} onPress={() => void load()}>Check again</Button>
       </>}
       {notice ? <Text accessibilityRole="alert" style={styles.error}>{notice}</Text> : null}

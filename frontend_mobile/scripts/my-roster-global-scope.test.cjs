@@ -101,6 +101,7 @@ function createRosterHarness({
   assignmentTiming = undefined,
   emptyWeek = false,
   released = false,
+  mixedHistory = false,
   openShifts = [],
   requests = [],
   createdTiming = undefined,
@@ -141,7 +142,7 @@ function createRosterHarness({
     fetchRosterWorkerAssignments: async (params) => {
       rosterAssignmentCalls.push(params);
       if (failRosterRead) throw new Error('Synthetic roster outage');
-      return emptyWeek ? [] : [mockAssignment];
+      return emptyWeek ? [] : mixedHistory ? [mockAssignment, { ...mockAssignment, id: 102, coverReleasedAt: "2026-11-01T12:00Z" }] : [mockAssignment];
     },
     fetchCommunityShifts: async () => openShifts,
     fetchWorkerShiftRequestsService: async () => requests,
@@ -178,7 +179,7 @@ function createRosterHarness({
         };
       }
       if (id === 'react-native') return { View: 'View', Platform: { OS: 'ios' } };
-      if (id === 'react-native-paper') {
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') {
         return {
           Button: (p) => ({ type: 'Button', props: p }),
           Chip: (p) => ({ type: 'Chip', props: p }),
@@ -794,6 +795,16 @@ test('the weekly summary counts active assignments only and retains released his
     const row = findTreeNodes(screen, n => n.type === 'DataRow')[0];
     assert.equal(row.props.status, released ? 'Released for cover' : 'Assigned');
   }
+});
+
+test('released Expo assignments are read-only and separate from current work in the same week', async () => {
+  const screen = await settleRoster(createRosterHarness({ mixedHistory: true }));
+  const regions = findTreeNodes(screen, n => n.type === 'Section');
+  const current = regions.find(n => n.props.title === 'My shifts');
+  const history = regions.find(n => n.props.title === 'Shift history');
+  assert.deepEqual(Array.from(findTreeNodes(current, n => n.type === 'DataRow'), row => row.props.status), ['Assigned']);
+  assert.deepEqual(Array.from(findTreeNodes(history, n => n.type === 'DataRow'), row => row.props.status), ['Released for cover']);
+  assert.equal(findTreeNodes(history, n => n.type === 'ActionButtons').length, 0);
 });
 
 test('embedded Team cover opens for requests and can be collapsed independently without a write', async () => {

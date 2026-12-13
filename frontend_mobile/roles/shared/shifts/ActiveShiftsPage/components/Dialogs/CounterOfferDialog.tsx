@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { Portal, Dialog, Text, Divider } from 'react-native-paper';
+import { Portal, Text, Divider } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import {
     Star,

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Button, Dialog, IconButton, Portal, Text } from 'react-native-paper';
+import { Button, IconButton, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { chatDomain } from '@chemisttasker/shared-core';
 import { BlockedContactsPanel } from './ChatPrivacyControls';
 import { getSessionGeneration } from '@/utils/authSession';

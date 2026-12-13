@@ -44,14 +44,14 @@ describe('canPublishTalent', () => {
     )).toBe(true);
   });
 
-  it('requires current verified pharmacist registration', () => {
+  it('requires verified pharmacist registration but not a future expiry date', () => {
     const user = { role: 'PHARMACIST', is_mobile_verified: true };
     expect(canPublishTalent(user, { verified: true, ahpra_verified: false }, '2026-09-29')).toBe(false);
     expect(canPublishTalent(
       user,
       { verified: true, ahpra_verified: true, ahpra_expiry_date: '2026-09-28' },
       '2026-09-29',
-    )).toBe(false);
+    )).toBe(true);
     expect(canPublishTalent(
       user,
       { verified: true, ahpra_verified: true, ahpra_expiry_date: '2026-09-29' },

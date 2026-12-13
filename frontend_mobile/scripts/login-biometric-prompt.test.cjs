@@ -1,4 +1,5 @@
-// Execute the shipped LoginScreen and TextField: native events and alert transport are isolated.
+// Execute the shipped LoginScreen and TextField: native events are isolated; each opening of the
+// FasterSignInSheet is recorded in state.alerts with its Not now / Enable actions.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHookScheduler, load, jsx, deferred } = require('./m4-notification-harness.cjs');
@@ -32,7 +33,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
     availability: async () => ({ available, label: 'device PIN or passcode' }) };
   const router = { canGoBack: () => false, replace: route => state.routes.push(route), push: route => state.routes.push(route) };
   const common = { react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' } };
-  const native = { Alert: { alert: (title, body, buttons, options) => state.alerts.push({ title, body, buttons, options }) },
+  const native = {
     Modal: 'Modal', Platform: { OS: 'ios' }, Text: 'Text', View: 'View', StyleSheet: { create: value => value } };
   const tokens = load('constants/tokens.ts', { 'react-native': native });
   const guardedModal = load('components/security/GuardedModal.tsx', {
@@ -60,6 +61,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
     }) },
     '../components/AuthLayout': { __esModule: true, default: 'AuthLayout', AuthLink: 'AuthLink', AuthNotice: 'AuthNotice', AuthPrompt: 'AuthPrompt' },
     '@/components/ui': { Button: 'Button', TextField: 'TextField' },
+    '@/features/auth/FasterSignInSheet': { FasterSignInSheet: 'FasterSignInSheet' },
     '@/constants/tokens': tokens,
     '@/features/explore/webLinks': { openWebPage: async () => {} },
     '@/utils/authReturnRoute': load('utils/authReturnRoute.ts', {}),
@@ -74,8 +76,16 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
       authenticateWithBiometrics: async () => { state.authentications++; return state.authenticate(); },
     },
   }, { process: { env: { EXPO_PUBLIC_RECAPTCHA_SITE_KEY: captchaSiteKey } } }).default;
-  let nodes = [];
-  const settle = async () => (nodes = await hooks.settle(Component));
+  let nodes = [], sheetOpen = false;
+  const settle = async () => {
+    nodes = await hooks.settle(Component);
+    const sheet = nodes.find(row => row.type === 'FasterSignInSheet');
+    const open = Boolean(sheet?.props.open);
+    if (open && !sheetOpen) state.alerts.push({ account: sheet.props.account, kinds: sheet.props.kinds, buttons: [
+      { text: 'Not now', onPress: sheet.props.onNotNow }, { text: 'Enable', onPress: sheet.props.onEnable }] });
+    sheetOpen = open;
+    return nodes;
+  };
   const press = async (label, type = 'Button') => {
     const node = nodes.find(row => row.type === type && row.props.label === label);
     assert.ok(node, label); assert.notEqual(node.props.disabled, true); node.props.onPress(); await settle();
@@ -231,8 +241,8 @@ test('Not now is not remembered: new and returning accounts are offered enrollme
     const routed = h.state.routes.length;
     await h.login();
     assert.equal(h.state.alerts.length, routed + 1);
-    assert.equal(h.state.alerts.at(-1).title, 'Use device authentication for this account?');
-    assert.ok(h.state.alerts.at(-1).body.includes(email));
+    assert.equal(h.state.alerts.at(-1).account, email);
+    assert.deepEqual([...h.state.alerts.at(-1).kinds], ['screenLock']);
     assert.equal(h.state.routes.length, routed, 'The login handler still awaits the enrollment decision.');
     await h.decline();
     assert.equal(h.state.routes.at(-1), '/pharmacist/dashboard');

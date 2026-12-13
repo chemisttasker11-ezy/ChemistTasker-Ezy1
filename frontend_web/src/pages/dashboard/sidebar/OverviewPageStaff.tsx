@@ -198,7 +198,15 @@ export default function OverviewPageStaff() {
         context={isInternalWorkspace ? selectedPharmacyName : "Public platform"}
         firstName={user?.first_name?.trim()}
         internal={isInternalWorkspace}
-        canChooseWorkspace={canUseInternal}
+        chooseWorkspace={canUseInternal ? () => {
+          const picker = document.getElementById("dashboard-workspace-selector");
+          if (picker instanceof HTMLButtonElement) {
+            picker.focus();
+            picker.click();
+          } else {
+            navigate(`/dashboard/${roleSegment}/memberships`);
+          }
+        } : undefined}
         state={state}
         schedule={schedule.read}
         retrySchedule={schedule.retry}

@@ -54,6 +54,7 @@ import {
   mapWorkerRequestToView,
   ROLES,
   ALL_STAFF,
+  rosterCalendarWallRange,
 } from './RosterWorkerPage.model';
 import RosterWorkerDialogs from './RosterWorkerDialogs';
 import RosterWorkerAgenda, { RosterSummary } from '../../../components/roster/RosterWorkerAgenda';
@@ -112,11 +113,18 @@ function ScopedWorkerRoster() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rosterError, setRosterError] = useState<string | null>(null);
   const rosterRequestSequence = useRef(0);
+  const [rosterSnapshotKey, setRosterSnapshotKey] = useState<string | null>(null);
   // --- Calendar State ---
   const [calendarView, setCalendarView] = useState<CalendarViewKey>('week'); // Align with shared calendar configuration
   const [calendarDate, setCalendarDate] = useState<Date>(new Date());
   const [mobileRosterView, setMobileRosterView] = useState<'AGENDA' | 'CALENDAR'>('AGENDA');
   
+  const rosterRange = getDateRangeForView(calendarDate, calendarView);
+  const rosterKey = JSON.stringify([currentUserId, selectedPharmacyId,
+    rosterRange.start.format("YYYY-MM-DD"), rosterRange.end.format("YYYY-MM-DD")]);
+  const rosterSnapshotMatches = rosterSnapshotKey === rosterKey;
+  const canActOnRoster = rosterSnapshotMatches && !isAssignmentsLoading && !rosterError;
+
   // --- Dialogs and Forms State ---
   const [isLeaveDialogOpen, setIsLeaveDialogOpen] = useState(false);
   const [selectedAssignment, setSelectedAssignment] = useState<Assignment | null>(null);
@@ -370,10 +378,18 @@ const reloadAssignments = async () => {
     });
 
     setAllAssignments(filteredAssignments);
+    setRosterSnapshotKey(rosterKey);
   } catch (err: any) {
     if (requestNumber === rosterRequestSequence.current) {
       console.error("Failed to load roster assignments or cover requests", err);
-      setRosterError("We couldn't refresh your roster, so these shifts may be out of date. Try again before acting on them.");
+      const status = err?.status ?? err?.response?.status;
+      if (status === 401 || status === 403 || status === 404) {
+        setAllAssignments([]);
+        setRosterSnapshotKey(null);
+        setRosterError("This roster isn’t available to you. Choose another pharmacy or try again.");
+      } else {
+        setRosterError("We couldn’t refresh your roster. Any shifts shown are from your last successful refresh. Try again to manage them.");
+      }
     }
   } finally {
     if (requestNumber === rosterRequestSequence.current) {
@@ -384,6 +400,7 @@ const reloadAssignments = async () => {
 };
   // NEW: Handle claiming an open shift
   const handleClaimShift = async () => {
+    if (!canActOnRoster) return;
     if (!selectedAssignment || !selectedAssignment.isOpenShift || !selectedAssignment.originalShiftId) return;
     setIsSubmitting(true);
     try {
@@ -402,6 +419,7 @@ const reloadAssignments = async () => {
   };
   // --- UI HANDLERS ---
   const handleSelectEvent = (event: { resource: Assignment }) => {
+    if (!canActOnRoster) return;
     const assignment = event.resource;
     if (assignment.cover_released_at) {
       setSnackbar({ open: true, message: 'This assignment is retained as leave or cover history. It is no longer current work.', severity: 'info' });
@@ -448,6 +466,7 @@ const reloadAssignments = async () => {
     setIsActionDialogOpen(true);
   };
 const handleSubmitLeaveRequest = async () => {
+    if (!canActOnRoster) return;
   if (!selectedAssignment) {
     setSnackbar({ open: true, message: "Please select a shift.", severity: "warning" });
     return;
@@ -494,6 +513,7 @@ const handleSubmitLeaveRequest = async () => {
   }
 };
   const handleCancelLeaveRequest = async () => {
+    if (!canActOnRoster) return;
     const existingLeave = selectedAssignment?.leave_request;
     if (!existingLeave?.id) {
       return;
@@ -518,6 +538,7 @@ const handleSubmitLeaveRequest = async () => {
     }
   };
   const handleSubmitSwapRequest = async () => {
+    if (!canActOnRoster) return;
     const timing = workerRequestTimingState(selectedAssignment?.request_timing || selectedAssignment?.swap_request?.request_timing);
     if (!timing.canSubmit) {
       setSnackbar({ open: true, message: timing.message, severity: 'warning' });
@@ -588,6 +609,7 @@ const handleSubmitLeaveRequest = async () => {
     }
   };
   const handleCancelSwapRequest = async () => {
+    if (!canActOnRoster) return;
     const existingSwap = selectedAssignment?.swap_request;
     if (!existingSwap?.id) {
       return;
@@ -659,6 +681,7 @@ const handleSubmitLeaveRequest = async () => {
   const calendarEvents = useMemo(() => {
     const activePharmacyName = pharmacies.find(p => p.id === selectedPharmacyId)?.name ?? '';
     // Filter to active pharmacy first, then role filters
+    if (!rosterSnapshotMatches) return [];
     return allAssignments
       .filter((a: Assignment) => {
         const hasPharmacyId = (a as any).pharmacy !== undefined && (a as any).pharmacy !== null;
@@ -676,7 +699,9 @@ const handleSubmitLeaveRequest = async () => {
         }
         return roleFilters.includes(a.shift_detail.role_needed);
       })
-      .map((a: Assignment) => {
+      .flatMap((a: Assignment) => {
+        const timing = rosterCalendarWallRange(a);
+        if (!timing) return [];
         let title: string;
         if (a.isOpenShift) {
           title = `Open Shift: ${a.shift_detail.role_needed}`;
@@ -696,13 +721,13 @@ const handleSubmitLeaveRequest = async () => {
         return {
             id: a.id,
             title,
-            start: moment(`${a.slot_date} ${a.slot_detail.start_time}`).toDate(),
-            end: moment(`${a.slot_date} ${a.slot_detail.end_time}`).toDate(),
+            start: moment(timing.start).toDate(),
+            end: moment(timing.end).toDate(),
             allDay: false,
             resource: a
         };
     });
-  }, [allAssignments, roleFilters, pharmacies, selectedPharmacyId]);
+  }, [allAssignments, roleFilters, pharmacies, selectedPharmacyId, rosterSnapshotMatches]);
   // --- DYNAMIC EVENT STYLING ---
   const eventStyleGetter = (event: { resource: Assignment }) => {
     const assignment = event.resource;
@@ -820,12 +845,12 @@ const handleSubmitLeaveRequest = async () => {
       </Box>
       <Box sx={{ display: { xs: mobileRosterView === 'AGENDA' ? 'block' : 'none', md: 'none' }, mb: 2.5 }}>
         <RosterWorkerAgenda
-          assignments={allAssignments}
+          assignments={rosterSnapshotMatches ? allAssignments : []}
           userId={currentUserId}
           calendarDate={calendarDate}
           onNavigate={setCalendarDate}
           onSelect={(assignment) => handleSelectEvent({ resource: assignment })}
-          loading={isAssignmentsLoading}
+          loading={isAssignmentsLoading || (!rosterSnapshotMatches && !rosterError)}
           failed={Boolean(rosterError)}
         />
       </Box>
@@ -861,17 +886,17 @@ const handleSubmitLeaveRequest = async () => {
               </Select>
           </FormControl>
       </Box>
-      {!isAssignmentsLoading && !rosterError && calendarView === 'week' && (
+      {canActOnRoster && calendarView === 'week' && (
         <Box sx={{ display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' } }}>
           <RosterSummary assignments={calendarEvents.map(event => event.resource)} userId={currentUserId} />
         </Box>
       )}
-      {!isAssignmentsLoading && !rosterError && calendarEvents.some(event => !event.resource.cover_released_at) && (
+      {canActOnRoster && calendarEvents.some(event => !event.resource.cover_released_at) && (
         <Typography variant="body2" sx={{ mb: 2, display: { xs: 'none', md: 'block' }, color: 'var(--ct-text-secondary)' }}>
           Select a shift to ask for leave or cover, or to claim an open one.
         </Typography>
       )}
-      {!isAssignmentsLoading && !rosterError && calendarEvents.length === 0 && (
+      {canActOnRoster && calendarEvents.length === 0 && (
         <Typography role="status" variant="body2" sx={{ mb: 2, display: { xs: mobileRosterView === 'CALENDAR' ? 'block' : 'none', md: 'block' }, color: 'var(--ct-text-secondary)' }}>
           {roleFilters.includes(ALL_STAFF) ? 'No shifts on this calendar.' : 'No shifts match these roles.'}
         </Typography>
@@ -942,9 +967,11 @@ const handleSubmitLeaveRequest = async () => {
           date={calendarDate}
           onNavigate={setCalendarDate}
           onView={(nextView: string) => setCalendarView(nextView as CalendarViewKey)}
-          selectable
+          showMultiDayTimes
+          selectable={canActOnRoster}
           onSelectEvent={handleSelectEvent}
           onSelectSlot={({ start, end }: { start: Date; end: Date }) => {
+            if (!canActOnRoster) return;
             setSelectedAssignment(null);
             setSelectedSlotDate(start);
             setSelectedStart(start);
@@ -963,7 +990,7 @@ const handleSubmitLeaveRequest = async () => {
             event: ({ event }: any) => {
               const assignment = event.resource as Assignment;
               let statusLabel = "";
-              if (assignment.isOpenShift) statusLabel = "Click to Claim";
+              if (assignment.isOpenShift) statusLabel = canActOnRoster ? "Click to Claim" : "Last known open shift";
               else if (assignment.isSwapRequest && assignment.status === "PENDING") statusLabel = "Pending Cover Request";
               else if (assignment.isSwapRequest && (assignment.status === "APPROVED" || assignment.status === "AUTO_PUBLISHED")) statusLabel = "Cover Approved";
               else if (assignment.isSwapRequest && assignment.status === "REJECTED") statusLabel = "Cover Rejected";
@@ -1045,7 +1072,7 @@ const handleSubmitLeaveRequest = async () => {
         handleSubmitSwapRequest={handleSubmitSwapRequest}
         isClaimShiftDialogOpen={isClaimShiftDialogOpen}
         setIsClaimShiftDialogOpen={setIsClaimShiftDialogOpen}
-        isSubmitting={isSubmitting}
+        isSubmitting={isSubmitting || !canActOnRoster}
         handleClaimShift={handleClaimShift}
       />
 

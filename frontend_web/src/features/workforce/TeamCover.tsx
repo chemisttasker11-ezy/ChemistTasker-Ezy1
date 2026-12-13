@@ -156,7 +156,7 @@ export function TeamCoverPanel({ pharmacyId, embedded = false, onChanged, dashbo
         {!embedded && board && <Button variant="outlined" disabled={disabled} onClick={reload} sx={actionSize}>Refresh team cover</Button>}
       </Stack>
       {show && <>
-      {(!embedded || count > 0) && <Typography variant="body2" color="text.secondary">A colleague can take a shift once a manager approves. Until then, it stays with whoever is rostered.</Typography>}
+      {(!embedded || count > 0) && <Typography variant="body2" color="text.secondary">The shift stays with the rostered worker until a manager approves a replacement or explicitly releases them.</Typography>}
       {loading && <Stack role="status" direction="row" alignItems="center" gap={1.25}><CircularProgress size={18} aria-hidden="true" />Loading team cover…</Stack>}
       {issue && <Alert severity={issue.kind === 'offline' ? 'warning' : 'error'} sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
         <Stack alignItems="flex-start" spacing={0.75}>

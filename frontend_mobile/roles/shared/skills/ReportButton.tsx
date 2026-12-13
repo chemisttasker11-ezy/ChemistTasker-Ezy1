@@ -1,7 +1,8 @@
 // "Report" on a public talent post or job board shift (Expo). Reports go to that board's moderators.
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { Button, Dialog, HelperText, Portal, RadioButton, Text, TextInput } from 'react-native-paper';
+import { Button, HelperText, Portal, RadioButton, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BOARD_REPORT_REASONS, reportBoardItem } from '@chemisttasker/shared-core';
 import { colors, themed } from '@/constants/tokens';
 

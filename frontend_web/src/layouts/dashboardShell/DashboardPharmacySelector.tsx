@@ -17,6 +17,7 @@ export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
 
             <>
               <Button
+                id="dashboard-workspace-selector"
                 onClick={(event) => setWorkspaceAnchor(event.currentTarget)}
                 aria-label={`Select pharmacy workspace. ${selectedPharmacy?.name ?? "No pharmacy selected"}. ${pharmacies.length} locations available`}
                 aria-expanded={Boolean(workspaceAnchor)}

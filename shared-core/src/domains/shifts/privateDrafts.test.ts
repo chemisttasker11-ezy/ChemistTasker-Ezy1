@@ -29,7 +29,7 @@ function client(platform: string, api: any, confirmImmediately = true) {
   const require = (name: string) => {
     if (name === 'react') return hook.react;
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
-    if (name === '@mui/material' || name === 'react-native-paper') return ui;
+    if (name === '@mui/material' || name === 'react-native-paper' || name === '@/components/ui/Dialog') return ui;
     if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView', Alert: { alert: (_title: string, _body: string, choices: any[]) => { confirm = choices.at(-1).onPress; if (confirmImmediately) confirm?.(); } } };
     if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingAutomaticWidening, postingPurchaseDraftSignature, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => '11111111-1111-4111-8111-111111111111' };

@@ -9,11 +9,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { DarkTheme, Stack, ThemeProvider, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
-import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
+import { Button, PaperProvider, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
 import AppLockGate from '@/components/security/AppLockGate';
 import { useAppLockState } from '@/utils/appLock';
+import { SharedMoreFooterProvider } from '@/components/shell/SharedMoreFooter';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../constants/theme';
@@ -693,8 +695,10 @@ export default function RootLayout() {
                       <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
-                      {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
-                      <AuthGate />
+                      <SharedMoreFooterProvider>
+                        {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
+                        <AuthGate />
+                      </SharedMoreFooterProvider>
                     </GuardedRootContent>
                     <AppLockGate />
                   </WorkspaceProvider>

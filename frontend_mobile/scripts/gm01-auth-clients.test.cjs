@@ -31,7 +31,7 @@ test('biometric settings migrate to secure storage, use passcode-only devices, a
     authenticateAsync: async options => { prompt = options; return { success: true }; } };
   const bio = load('../utils/biometricAuth.ts', { AsyncStorage, SecureStore, Platform: { OS: 'android' }, requireOptionalNativeModule: () => native },
     ['getBiometricAvailability', 'getSavedBiometricUser', 'authenticateWithBiometrics', 'disableBiometricLogin']);
-  assert.deepEqual(await bio.getBiometricAvailability(), { available: true, label: 'device PIN or passcode' });
+  assert.deepEqual(await bio.getBiometricAvailability(), { available: true, label: 'device PIN or passcode', kinds: ['screenLock'] });
   assert.equal((await bio.getSavedBiometricUser()).email, 'a@example.test');
   assert.equal(legacy.size, 0);
   assert.equal(secure.size, 2);

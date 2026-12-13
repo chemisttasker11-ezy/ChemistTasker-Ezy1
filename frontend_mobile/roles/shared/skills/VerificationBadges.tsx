@@ -3,7 +3,8 @@
 // not verified. States come from the backend; labels and explanations from shared-core.
 import React, { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   VERIFICATION_GUIDE,
