@@ -15,12 +15,13 @@ const save = (page, name = 'Save private draft') => tools(page).getByRole('butto
 const saveReceipt = page => tools(page).getByText('Draft saved privately. It stays available until you delete it.', { exact: true });
 const alert = page => tools(page).getByText('Your date edit is still open. Add the edited date or keep the original before saving this draft.', { exact: true });
 
-async function fixture(page, width, theme, { dropFirstSaveReceipt = false, checkProprietor = false } = {}) {
+async function fixture(page, width, theme, { dropFirstSaveReceipt = false, checkProprietor = false, lateRefusal = false } = {}) {
   await page.setViewportSize({ width, height: 960 });
   await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
   await page.addInitScript(t => localStorage.setItem('ct-theme-mode', t), theme);
   const external = [], unexpected = [], writes = [], reads = [], rows = new Map(), errors = [], posts = [], eligibility = [], session = { expired: false };
-  const readiness = { ready: false, state: 'MISSING', detail: 'Nominate the proprietor pharmacist before advertising publicly.' };
+  const readiness = lateRefusal ? { ready: true, state: 'VERIFIED', detail: 'Complete' }
+    : { ready: false, state: 'MISSING', detail: 'Nominate the proprietor pharmacist before advertising publicly.' };
   const pharmacy = { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', software: [],
     ...(checkProprietor ? { allowed_escalation_levels: ['FULL_PART_TIME', 'PLATFORM'], public_pharmacist_advertising: readiness } : {}) };
   const proprietorReads = [];
@@ -41,6 +42,7 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false, check
     }
     if (checkProprietor && method === 'GET' && path === '/api/v1/pharmacies/101/') {
       proprietorReads.push(path);
+      if (lateRefusal && proprietorReads.length === 1) return json(route, {}, 503);
       return json(route, { ...pharmacy, public_pharmacist_advertising: { ready: true, state: 'VERIFIED', detail: 'Complete' } });
     }
     if (method === 'POST' && path.endsWith('/shifts/calculate-rates/')) {
@@ -71,6 +73,8 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false, check
     }
     if (method === 'POST' && path === '/api/v1/shifts/') {
       posts.push(route.request().postDataJSON());
+      if (lateRefusal) return json(route, { code: 'PROPRIETOR_VERIFICATION_REQUIRED', proprietor_state: 'PENDING',
+        detail: 'The new proprietor has not confirmed yet.' }, 400);
       return json(route, { id: 901 }, 201);
     }
     if (method === 'POST' && path.includes('/billing/posting-fee-preview/')) {
@@ -407,3 +411,34 @@ for (const [width, theme] of [[390, 'light'], [1440, 'dark']]) {
     verifyNoSideEffects(state);
   });
 }
+
+test('late proprietor refusal reveals Web recovery and an unavailable refresh does not retry the post', async ({ page }) => {
+  const state = await fixture(page, 390, 'light', { checkProprietor: true, lateRefusal: true });
+  await describePost(page);
+  await next(page).press('Enter');
+  await next(page).press('Enter');
+  await step(page, 'Who sees it').getByRole('radio', { name: /Everyone on ChemistTasker/ }).click();
+  await next(page).press('Enter');
+  await day(page, '12');
+  await add(page).press('Enter');
+  await next(page).press('Enter');
+  await step(page, 'Pay').getByRole('spinbutton', { name: 'Saturday', exact: true }).fill('89');
+  await next(page).press('Enter');
+  const post = page.getByRole('button', { name: 'Post Shift', exact: true });
+  await expect(post).toBeEnabled();
+  await post.click();
+  const recovery = step(page, 'Review').getByRole('alert').filter({ hasText: 'The new proprietor has not confirmed yet.' });
+  await expect(recovery).toBeVisible();
+  await expect(post).toBeDisabled();
+  await recovery.getByRole('button', { name: 'Check verification status' }).click();
+  await expect(recovery.getByText('Could not refresh verification.', { exact: false })).toBeVisible();
+  expect(state.posts).toHaveLength(1);
+  await recovery.getByRole('button', { name: 'Go to private draft tools' }).click();
+  await save(page).click();
+  await expect(saveReceipt(page)).toBeVisible();
+  expect(state.writes[0].payload.description).toBe(description);
+  await recovery.getByRole('button', { name: 'Check verification status' }).click();
+  await expect(post).toBeEnabled();
+  expect(state.posts).toHaveLength(1);
+  verifyNoSideEffects(state);
+});

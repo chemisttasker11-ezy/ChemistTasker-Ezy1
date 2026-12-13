@@ -1397,3 +1397,28 @@ test('missing proprietor does not block internal publishing or show a warning fo
   assert.ok(!tree.find(n => n.props?.children === 'Open pharmacy details'));
   assert.notEqual(postButton(tree).props.disabled, true);
 });
+
+test('late public refusal reveals recovery on Expo without retrying Post or losing inputs', async () => {
+  const h = mountPostShift(Date, { create: () => { throw new ApiError('The new proprietor has not confirmed yet.', 400,
+    { code: 'PROPRIETOR_VERIFICATION_REQUIRED', proprietor_state: 'PENDING', detail: 'The new proprietor has not confirmed yet.' }); },
+    api: { getPharmacyById: async () => { throw Error('Temporary outage'); } } });
+  h.render(); hydrateReview(h.slots, isoDayFromNow(5));
+  h.slots[postShiftState.pharmacies][0] = { id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['PLATFORM'],
+    public_pharmacist_advertising: { ready: true, state: 'VERIFIED', detail: 'Complete' } };
+  h.slots[postShiftState.roleNeeded] = 'PHARMACIST';
+  h.slots[postShiftState.initialAudience] = 'PLATFORM';
+  h.slots[postShiftState.description] = 'Keep this description.';
+  let tree = h.render();
+  assert.notEqual(postButton(tree).props.disabled, true);
+  await postButton(tree).props.onPress();
+  tree = h.render();
+  assert.ok(postButton(tree).props.disabled);
+  assert.ok(tree.find(n => n.props?.children === 'The new proprietor has not confirmed yet.'));
+  assert.ok(tree.find(n => n.props?.children === 'Open pharmacy details'));
+  await tree.find(n => n.props?.children === 'Check verification status').props.onPress();
+  tree = await h.flush();
+  assert.ok(tree.find(n => String(n.props?.children).startsWith('Could not refresh verification')));
+  assert.ok(postButton(tree).props.disabled);
+  assert.equal(h.slots[postShiftState.description], 'Keep this description.');
+  assert.equal(h.submissions.length, 1);
+});

@@ -1,6 +1,6 @@
 import PrivatePostingDrafts, { type FreshDraftWriteState } from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
-import { regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById } from '@chemisttasker/shared-core';
+import { regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById, refusedPublicPharmacistAdvertising } from '@chemisttasker/shared-core';
 import { capturePrivatePostingDraft, privatePostingDrafts, postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -2496,6 +2496,16 @@ export default function PostShiftScreen() {
             // Do not replace here: it unmounts the Snackbar before it is visible.
         } catch (e: any) {
             if (stillCurrent()) {
+                const refusal = publicAudience && !isPrivateBooking && refusedPublicPharmacistAdvertising(e);
+                if (refusal) {
+                    if (activeProprietorScope.current === proprietorScope) {
+                        proprietorRequest.current?.abort();
+                        setPharmacies(items => items.map(item => item.id === pharmacyId
+                            ? { ...item, publicPharmacistAdvertising: refusal } : item));
+                        setProprietorRefresh({ scope: proprietorScope });
+                    }
+                    return;
+                }
                 setError(e instanceof ApiError ? e.message : (e?.response?.data?.detail || 'Unable to save shift'));
             }
         } finally {

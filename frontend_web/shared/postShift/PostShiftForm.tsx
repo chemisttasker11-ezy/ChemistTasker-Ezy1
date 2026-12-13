@@ -1,7 +1,7 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { saveFormOnSessionExpiry, sessionExpiryFormIdentity, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
 import PostingPatterns from './PostingPatterns';
-import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage, getPharmacyById, refusedPublicPharmacistAdvertising } from '@chemisttasker/shared-core';
 import { isPostingPurchaseId, privatePostingDrafts, capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -1418,6 +1418,17 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
 
       setTimeout(() => navigate(targetPath), 1500);
     } catch (err: any) {
+      const refusal = publicAudience && !isPrivateBooking && refusedPublicPharmacistAdvertising(err);
+      if (refusal) {
+        if (activeProprietorScope.current === proprietorScope && getApiConfig().baseURL === noticeOrigin
+          && getApiConfig().getSessionGeneration?.() === noticeSessionGeneration) {
+          proprietorRequest.current?.abort();
+          setPharmacies(items => items.map(item => item.id === pharmacyId
+            ? { ...item, publicPharmacistAdvertising: refusal } : item));
+          setProprietorRefresh({ scope: proprietorScope });
+        }
+        return;
+      }
       console.error('Post shift failed', err);
       showSnackbar(formatPostShiftError(err), 'error');
     } finally {
