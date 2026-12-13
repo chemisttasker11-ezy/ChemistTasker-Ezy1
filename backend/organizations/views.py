@@ -3,6 +3,7 @@ from organizations.feature_port import pharmacy_features
 from access_control.admin_roles import can_use_admin_authority, validate_admin_user_for_api
 from infrastructure.request_fingerprint import request_fingerprint
 
+import logging
 from rest_framework import permissions, serializers, status, viewsets
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin
 from organizations.membership_port import membership_operations
@@ -117,6 +118,9 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         organization.delete()
 
 
+pharmacy_logger = logging.getLogger(__name__)
+
+
 # Chain, Pharmacy and membership
 class PharmacyViewSet(viewsets.ModelViewSet):
     """
@@ -128,6 +132,17 @@ class PharmacyViewSet(viewsets.ModelViewSet):
     queryset = Pharmacy.objects.all()
     serializer_class = PharmacyWithEditSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def handle_exception(self, exc):
+        # Django logs only the path of a 400, so rejected saves were undiagnosable.
+        # Log the failing fields and their error codes, never the submitted values.
+        if isinstance(exc, ValidationError) and self.action in ('create', 'update', 'partial_update'):
+            codes = exc.get_codes()
+            pharmacy_logger.warning(
+                'Pharmacy %s rejected for user %s: %s', self.action, getattr(self.request.user, 'pk', None),
+                codes if isinstance(codes, dict) else {'non_field_errors': codes},
+            )
+        return super().handle_exception(exc)
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
