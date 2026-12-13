@@ -109,9 +109,9 @@ def require_ios_enrollment_sequence(workflow):
                            if line.strip() and not line.lstrip().startswith('#'))
     sequence = '\n'.join((
         '- tapOn: "Sign in"', '- extendedWaitUntil:',
-        'visible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        'visible: "^Sign in faster next time$"', 'timeout: 30000',
         '- tapOn: "^Not now$"', '- extendedWaitUntil:',
-        'notVisible: "^Use device authentication for this account[?]$"', 'timeout: 30000',
+        'notVisible: "^Sign in faster next time$"', 'timeout: 30000',
         '- extendedWaitUntil:',
         'visible: "Switch workspace. Current: Pharmacist"', 'timeout: 30000',
     ))
@@ -550,7 +550,7 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         ios = workflow.split("\n  ios-native:\n", 1)[1]
         require_ios_enrollment_sequence(workflow)
-        title = re.escape("^Use device authentication for this account[?]$")
+        title = re.escape("^Sign in faster next time$")
         self.assertRegex(
             ios,
             r'- tapOn: "Welcome back"\s*\n\s*- tapOn: "Sign in"\s*\n'
@@ -580,7 +580,7 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
     def test_missing_enrollment_appearance_or_dismissal_does_not_satisfy_the_ios_gate(self):
         workflow = WORKFLOW.read_text(encoding="utf-8")
         for predicate in ('visible', 'notVisible'):
-            removed = f'          - extendedWaitUntil:\n              {predicate}: "^Use device authentication for this account[?]$"\n              timeout: 30000\n'
+            removed = f'          - extendedWaitUntil:\n              {predicate}: "^Sign in faster next time$"\n              timeout: 30000\n'
             with self.subTest(predicate=predicate), self.assertRaises(AssertionError):
                 require_ios_enrollment_sequence(workflow.replace(removed, '', 1))
 

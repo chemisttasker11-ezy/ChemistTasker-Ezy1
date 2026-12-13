@@ -15,7 +15,11 @@ export type BiometricUser = {
 export type BiometricAvailability = {
   available: boolean;
   label: string;
+  /** Every way this device can unlock, biometrics first; the screen lock is always last. */
+  kinds?: UnlockKind[];
 };
+
+export type UnlockKind = 'fingerprint' | 'face' | 'iris' | 'screenLock';
 
 type LocalAuthenticationModule = {
   hasHardwareAsync?: () => Promise<boolean>;
@@ -51,6 +55,14 @@ function labelForTypes(types: number[]): string {
   return 'biometrics';
 }
 
+// expo-local-authentication AuthenticationType: 1 fingerprint, 2 facial recognition, 3 iris.
+function kindsForTypes(types: number[], hasBiometrics: boolean): UnlockKind[] {
+  const biometric: UnlockKind[] = hasBiometrics
+    ? (['fingerprint', 'face', 'iris'] as const).filter((_, index) => types.includes(index + 1))
+    : [];
+  return [...biometric, 'screenLock'];
+}
+
 export async function getBiometricAvailability(): Promise<BiometricAvailability> {
   try {
     if (Platform.OS === 'web') return { available: false, label: 'device authentication' };
@@ -73,6 +85,7 @@ export async function getBiometricAvailability(): Promise<BiometricAvailability>
     return {
       available: (hasHardware && isEnrolled) || level > 0,
       label: hasHardware && isEnrolled ? labelForTypes(types) : 'device PIN or passcode',
+      kinds: kindsForTypes(types, hasHardware && isEnrolled),
     };
   } catch {
     return { available: false, label: 'biometrics' };
