@@ -41,7 +41,7 @@ class TalentPublishingAccessTests(TestCase):
         profile.save(update_fields=["verified"])
         self.check_access(user)
 
-    def test_pharmacist_needs_current_verified_registration(self):
+    def test_pharmacist_needs_verified_registration_not_a_future_expiry(self):
         user = get_user_model().objects.create_user(
             email="pharmacist-talent@example.com", password="test",
             role="PHARMACIST", is_mobile_verified=True,
@@ -52,8 +52,7 @@ class TalentPublishingAccessTests(TestCase):
         profile.ahpra_verified = True
         profile.ahpra_expiry_date = timezone.localdate() - timedelta(days=1)
         profile.save(update_fields=["ahpra_verified", "ahpra_expiry_date"])
-        with self.assertRaises(PermissionDenied):
-            self.check_access(user)
+        self.check_access(user)  # A passed expiry is rechecked in the background, never blocks.
         profile.ahpra_expiry_date = timezone.localdate() + timedelta(days=1)
         profile.save(update_fields=["ahpra_expiry_date"])
         self.check_access(user)

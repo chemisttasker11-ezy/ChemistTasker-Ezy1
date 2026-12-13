@@ -1243,7 +1243,7 @@ for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
       h.setOnboardingService(async () => { checks++; return { verified, ahpra_verified: verified, ahpra_expiry_date: '2099-12-31' }; });
       h.renderInner(); await h.runEffects();
       let tree = h.renderInner();
-      const warning = () => h.walkTree(tree, n => n.props?.children === 'Public Talent profile verification required');
+      const warning = () => h.walkTree(tree, n => n.props?.children === 'Verify your profile to publish');
       assert.ok(warning());
       const beforeFocus = checks;
       verified = true;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Button, Dialog, Portal, Text, TextInput } from 'react-native-paper';
+import { Button, Portal, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { offerWithdrawals, withdrawalReasonValid, type WithdrawableOffer } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration as generation } from '@/utils/authSession';

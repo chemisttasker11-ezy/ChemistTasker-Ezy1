@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CalendarDays } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { Button, Dialog, Menu, Portal } from 'react-native-paper';
+import { Button, Menu, Portal } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { GuardedDatePickerInput as DatePickerInput, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
 import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType, type WorkforceLeave, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';

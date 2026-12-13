@@ -169,7 +169,7 @@ function createRosterHarness({
         };
       }
       if (id === 'react-native') return { View: 'View', Platform: { OS: 'ios' } };
-      if (id === 'react-native-paper') {
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') {
         return {
           Button: (p) => ({ type: 'Button', props: p }),
           Chip: (p) => ({ type: 'Chip', props: p }),

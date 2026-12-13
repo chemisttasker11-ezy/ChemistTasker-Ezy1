@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
-import { Button, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingAutomaticWidening, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { idempotencyKey } from '@/features/parity/utils';
 import { getSessionGeneration } from '@/utils/authSession';

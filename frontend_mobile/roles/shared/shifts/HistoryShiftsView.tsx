@@ -6,12 +6,12 @@ import { historyShiftCopyHref } from './historyShiftCopyRoute';
 import { BookingHistorySections } from './BookingHistoryOutcomes';
 import {
   Button,
-  Dialog,
   Portal,
   Snackbar,
   Text,
   TextInput,
 } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { Star } from 'lucide-react-native';
 import {

@@ -48,12 +48,12 @@ class TalentDiscoveryEligibilityTests(TestCase):
         PharmacistOnboarding.objects.filter(pk=profile.pk).update(
             ahpra_expiry_date=timezone.localdate() - timedelta(days=1),
         )
-        assert_visibility(False)
-        self.assertEqual(viewer.post(SAVED, bookmarks, format='json').status_code, 400)
+        assert_visibility(True)  # A passed expiry date doesn't hide the listing.
         PharmacistOnboarding.objects.filter(pk=profile.pk).update(
             ahpra_expiry_date=timezone.localdate() + timedelta(days=100), ahpra_verified=False,
         )
         assert_visibility(False)
+        self.assertEqual(viewer.post(SAVED, bookmarks, format='json').status_code, 400)
         PharmacistOnboarding.objects.filter(pk=profile.pk).update(ahpra_verified=True, verified=False)
         assert_visibility(False)
         PharmacistOnboarding.objects.filter(pk=profile.pk).update(verified=True)

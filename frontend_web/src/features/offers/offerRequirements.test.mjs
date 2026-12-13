@@ -72,7 +72,7 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
     const exports = {}; cache.set(filename, exports);
     const modules = {
       react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-      '@mui/material': ui, 'react-native-paper': ui,
+      '@mui/material': ui, 'react-native-paper': ui, '@/components/ui/Dialog': ui,
       'react-native': { ...ui, View: 'View', Text: 'Text', ScrollView: 'ScrollView', AppState: events, StyleSheet: { create: value => value } },
       'react-router-dom': { useNavigate: () => value => state.routes.push(value), useParams: () => ({ id: '18' }) },
       'expo-router': { useRouter: () => ({ push: value => state.routes.push(value) }), useFocusEffect: engine.useFocusEffect },

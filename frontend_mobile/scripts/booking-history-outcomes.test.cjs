@@ -53,6 +53,7 @@ function mount(side) {
     '@/context/AuthContext': { useAuth: () => ({ user: scope.user, isLoading: false, hasCapability: (capability, id) => capability === 'MANAGE_ROSTER' && scope.rosterSites.has(id) }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: scope.site }) },
     '@/utils/authSession': { getSessionGeneration: () => scope.session },
+    '@/components/ui/Dialog': { Dialog: visibleDialog },
     'react-native-paper': { Text: 'Text', Button: 'Button', Dialog: visibleDialog, Portal: 'Portal', Snackbar: 'Snackbar', TextInput: 'TextInput' },
     '@/components/ui': { ContentState: 'ContentState' }, '@/components/ui/Button': { Button: 'Button' }, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'Selector' }, 'lucide-react-native': {},

@@ -102,7 +102,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
       if (id === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } };
       if (id === 'lucide-react-native') return { CalendarDays: 'CalendarDays' };
       if (id === '@/constants/tokens') return require('./m4-notification-harness.cjs').load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
-      if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Menu: Object.assign('Menu', { Item: 'MenuItem' }), Portal: 'Portal' };
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Menu: Object.assign('Menu', { Item: 'MenuItem' }), Portal: 'Portal' };
       if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
       if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
       if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
@@ -227,7 +227,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
       if (id === 'react-native') return { View: 'View', Platform: { OS: 'android' } };
-      if (id === 'react-native-paper') return { Button: 'Button', Chip: 'Chip', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Content: 'DialogContent', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') return { Button: 'Button', Chip: 'Chip', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Content: 'DialogContent', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
       if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
       if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
       if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
@@ -419,7 +419,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
-      if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
       if (id === 'expo-router') return { useLocalSearchParams: () => ({}), useRouter: () => ({}) };
       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 }, identityGeneration: 0 }) };
@@ -556,7 +556,7 @@ function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading =
         StyleSheet: { create: s => s },
       };
       if (id === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
-      if (id === 'react-native-paper') return {
+      if (id === 'react-native-paper' || id === '@/components/ui/Dialog') return {
         Button: 'Button',
         Card: Object.assign('Card', { Content: 'CardContent' }),
         Chip: 'Chip',

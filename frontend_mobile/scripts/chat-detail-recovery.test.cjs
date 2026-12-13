@@ -25,7 +25,7 @@ function mount(overrides = {}) {
   const Component = load('roles/shared/messages/[id].tsx', {
     react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { ...tags('View FlatList KeyboardAvoidingView TouchableOpacity'), ...platform, StyleSheet: { create: style => style } },
-    'react-native-paper': paper,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     'expo-file-system': { File: class {}, Paths: { cache: '' } }, 'expo-sharing': {}, 'expo-document-picker': {},
     'expo-router': {
       useFocusEffect: hooks.useFocusEffect, useLocalSearchParams: () => ({ id: scope.route, name: 'Untrusted route title' }),

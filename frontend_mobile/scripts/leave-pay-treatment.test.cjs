@@ -24,7 +24,7 @@ function components(engine) {
   });
   const native = load('features/workforce/LeavePayTreatment.tsx', {
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
-    'react-native-paper': paper, '@chemisttasker/shared-core': core,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, '@chemisttasker/shared-core': core,
   });
   return { web, native };
 }
@@ -63,7 +63,7 @@ function leavePage(platform, manager, options = {}) {
       './LeavePayTreatment': view.native, './LeaveBalanceSummary': { LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
     });
     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
-      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
+      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
       'lucide-react-native': { CalendarDays: 'CalendarDays' },
       '@/constants/tokens': tokens,
       '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [],
@@ -163,7 +163,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   } else {
     Component = load('roles/shared/timesheets/TimesheetDetailScreen.tsx', {
       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, StyleSheet: { create: value => value } },
-      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({ replace: path => replacements.push(path) }), useFocusEffect: engine.useFocusEffect },
+      'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({ replace: path => replacements.push(path) }), useFocusEffect: engine.useFocusEffect },
       '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
       '@chemisttasker/shared-core': { workforce: { getTimesheet: getDetail }, chatDomain: {} },
       '@/utils/chatRoutes': { getMessageDetailRoute: () => '/messages' },

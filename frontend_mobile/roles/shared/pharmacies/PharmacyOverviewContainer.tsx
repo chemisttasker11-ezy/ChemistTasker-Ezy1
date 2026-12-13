@@ -4,7 +4,8 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { View as RNView, StyleSheet } from 'react-native';
-import { Appbar, Button, Dialog, FAB, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
+import { Appbar, Button, FAB, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, usePathname, useRouter } from 'expo-router';
 import {

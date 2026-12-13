@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Button, Chip, Dialog, Portal, Text } from 'react-native-paper';
+import { Button, Chip, Portal, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import {
   claimShiftService,

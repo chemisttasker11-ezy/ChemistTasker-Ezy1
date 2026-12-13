@@ -67,11 +67,11 @@ test('real canPublishTalent policy negatives and positives for both roles', asyn
   await mgr.load();
   assert.equal(mgr.getState().staffPublicAccess, false);
 
-  // negative: pharmacist expired
+  // positive: a passed expiry date never blocks; the backend rechecks the register in the background
   mgr = new EligibilityManager(async () => ({ verified: true, ahpra_verified: true, ahpra_expiry_date: '2025-01-01' }), actualPolicy, () => '2026-11-05');
   mgr.setUser({ id: 2, role: 'PHARMACIST', is_mobile_verified: true, is_active: true });
   await mgr.load();
-  assert.equal(mgr.getState().staffPublicAccess, false);
+  assert.equal(mgr.getState().staffPublicAccess, true);
 
   // positives: both roles
   mgr = new EligibilityManager(async () => ({ verified: true, ahpra_verified: true, ahpra_expiry_date: '2027-01-01' }), actualPolicy, () => '2026-11-05');

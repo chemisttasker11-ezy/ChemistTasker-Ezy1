@@ -56,14 +56,13 @@ try {
    assert.deepEqual(nav,['/login?returnTo=%2Fshare%2Fworker']);
    assert.equal(await page.evaluate(()=>window.fixtureSanitizeReturn('/share/worker')),'/share/worker');
   } else if(scenario==='worker-empty') {
-   await button('Open Talent Board').waitFor();await fits(button('Open Talent Board'));await capture('empty');
+   await button('Publish availability').waitFor();await fits(button('Publish availability'));await capture('empty');
    assert.deepEqual((await data()).calls,[expectedPublic]);
    await activate(button('Back to profile'));
    assert.deepEqual((await data()).nav,['/pharmacist/profile']);
-   await activate(button('Open Talent Board'));
-   await page.waitForURL(origin+'/pharmacist/talent-board');
-   await button('Pitch yourself').waitFor();
-   assert.deepEqual((await data()).nav,['/pharmacist/profile','/pharmacist/talent-board']);
+   await activate(button('Publish availability'));
+   await page.waitForURL(origin+'/pharmacist/publish-availability');
+   assert.deepEqual((await data()).nav,['/pharmacist/profile','/pharmacist/publish-availability']);
   } else if(scenario==='worker-retry') {
    await label(/couldn’t check your public listing/).waitFor();await fits(button('Try again'));await capture('unavailable');
    assert.equal(await label('Synthetic private transport diagnostic').count(),0);
@@ -79,7 +78,7 @@ try {
   } else if(scenario==='worker-switch') {
    await page.waitForFunction(()=>Boolean(window.releasePriorRead));
    await page.evaluate(()=>window.replaceFixtureAccount());
-   await button('Open Talent Board').waitFor();
+   await button('Publish availability').waitFor();
    await page.evaluate(()=>window.releasePriorRead());
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.equal(await label('Synthetic public pharmacist').count(),0);

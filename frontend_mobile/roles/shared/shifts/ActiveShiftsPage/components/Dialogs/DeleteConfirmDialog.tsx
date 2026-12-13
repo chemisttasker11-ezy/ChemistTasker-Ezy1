@@ -2,7 +2,8 @@
 // Confirmation dialog for shift deletion
 
 import React from 'react';
-import { Portal, Dialog, Button, Text } from 'react-native-paper';
+import { Portal, Button, Text } from 'react-native-paper';
+import { Dialog } from '@/components/ui/Dialog';
 import { customTheme } from '../../theme';
 
 interface DeleteConfirmDialogProps {

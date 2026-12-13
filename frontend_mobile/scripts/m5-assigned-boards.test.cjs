@@ -89,7 +89,7 @@ function boardHarness(screenWidth = 360, fontScale = 1, actor = null) {
     }),
     '@/context/AuthContext': { useAuth: () => ({ user: actor }) },
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native-paper': paper,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     'expo-router': { useRouter: () => ({ push: target => navigation.push(target) }) },
   });
   const actual = load('roles/shared/shifts/OwnerAssignedShiftBoard.tsx', {
@@ -99,7 +99,7 @@ function boardHarness(screenWidth = 360, fontScale = 1, actor = null) {
       TouchableOpacity: 'TouchableOpacity', View: 'View',
       useWindowDimensions: () => ({ width: screenWidth, height: 800, fontScale }),
     },
-    'react-native-paper': paper,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
     './BookingChanges': { BookingChanges: 'BookingChanges' },
@@ -318,7 +318,7 @@ function containerHarness(mode, overrides = {}) {
   const common = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { View: 'View', Pressable: 'Pressable', StyleSheet: { create: s => s } },
-    'react-native-paper': paper, '@chemisttasker/shared-core': core,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, '@chemisttasker/shared-core': core,
     '@/components/ui': { ContentState: 'ContentState' }, '@/constants/tokens': tokens,
     './OwnerAssignedShiftBoard': { default: 'Board' }, './useShiftSurface': { useShiftSurface: () => state.surface },
     './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
@@ -568,7 +568,7 @@ function shiftsScreenHarness(who) {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView',
       RefreshControl: 'RefreshControl', StyleSheet: { create: s => s } },
-    'react-native-paper': paper, '@chemisttasker/shared-core': core,
+    'react-native-paper': paper, '@/components/ui/Dialog': { Dialog: paper.Dialog }, '@chemisttasker/shared-core': core,
     '@/components/ui': { ContentState: 'ContentState', IconTile: 'IconTile', ScalePressable: 'ScalePressable', tabPanelProps: () => ({}) },
     '@/constants/tokens': screenTokens, './OwnerAssignedShiftBoard': { default: 'Board' },
     './useShiftSurface': surfaceHook, './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
