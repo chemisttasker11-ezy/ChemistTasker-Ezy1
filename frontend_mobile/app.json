@@ -65,6 +65,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.chemisttasker.app",
+      "blockedPermissions": ["android.permission.READ_MEDIA_IMAGES"],
       "versionCode": 2
     },
     "web": {
