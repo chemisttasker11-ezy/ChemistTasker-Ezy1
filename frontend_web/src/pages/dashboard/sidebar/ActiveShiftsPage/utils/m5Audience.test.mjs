@@ -16,6 +16,7 @@ function transpile(path, imports, globals = {}) {
     module, exports: module.exports, ...globals,
     require(name) {
       if (Object.prototype.hasOwnProperty.call(imports, name)) return imports[name];
+      if (name === '../../utils/slotDisplay') return transpile('../../../../../../../shared-core/src/utils/slotDisplay.ts', {});
       throw new Error('Unmocked import: ' + name);
     },
   }, { filename: path });

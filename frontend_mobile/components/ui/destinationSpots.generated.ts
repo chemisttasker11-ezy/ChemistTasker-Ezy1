@@ -55,11 +55,18 @@ export const destinationSpots = {
     ["path",{"d":"M14.8 17h4.4M17 14.8v4.4m-10-3h1.5"}]
   ] },
   "shift-center": { tone: "violet", shapes: [
-    ["path",{"d":"M6 3.5h12a3.5 3.5 0 0 1 3.5 3.5v10a3.5 3.5 0 0 1-3.5 3.5H6A3.5 3.5 0 0 1 2.5 17V7A3.5 3.5 0 0 1 6 3.5Z","fill":"base"}],
-    ["path",{"d":"M7 16.8v-3.2m0-3V7m4 9.8v-1.6m0-4V7m4 9.8v-5m0-3.5V7","strokeWidth":"1.5"}],
-    ["circle",{"cx":"7","cy":"12","r":"1.6","fill":"accent"}],
-    ["circle",{"cx":"11","cy":"13.6","r":"1.6","fill":"accent"}],
-    ["circle",{"cx":"15","cy":"10","r":"1.6","fill":"accent"}]
+    ["path",{"d":"M7.5 6V4.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V6","strokeWidth":"1.8"}],
+    ["path",{"d":"M11 19.5H4.5A2.5 2.5 0 0 1 2 17V8.5A2.5 2.5 0 0 1 4.5 6h13A2.5 2.5 0 0 1 20 8.5v2A7.4 7.4 0 0 0 11 19.5Z","fill":"base","strokeWidth":"1.8"}],
+    ["path",{"d":"M5.6 15.4V9.1h2.2a1.85 1.85 0 0 1 0 3.7H5.6m1.6 0 3.2 3.8m0-3.1-2.7 3.1","strokeWidth":"1.45"}],
+    ["circle",{"cx":"18","cy":"17.5","r":"4.9","fill":"accent","strokeWidth":"1.8"}],
+    ["path",{"d":"M18 14.9v2.7l1.65 1","strokeWidth":"1.55"}]
+  ] },
+  "find-work": { tone: "cyan", shapes: [
+    ["path",{"d":"M7.5 6V4.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V6","strokeWidth":"1.8"}],
+    ["path",{"d":"M11 19.5H4.5A2.5 2.5 0 0 1 2 17V8.5A2.5 2.5 0 0 1 4.5 6h13A2.5 2.5 0 0 1 20 8.5v2A7.4 7.4 0 0 0 11 19.5Z","fill":"base","strokeWidth":"1.8"}],
+    ["path",{"d":"M5.6 15.4V9.1h2.2a1.85 1.85 0 0 1 0 3.7H5.6m1.6 0 3.2 3.8m0-3.1-2.7 3.1","strokeWidth":"1.45"}],
+    ["circle",{"cx":"16.8","cy":"15.8","r":"4.25","fill":"accent","strokeWidth":"1.95"}],
+    ["path",{"d":"M19.85 18.85 23 22","strokeWidth":"2.4"}]
   ] },
 } as const satisfies Readonly<Record<string, {
   tone: 'violet' | 'blue' | 'cyan' | 'magenta'; shapes: readonly DestinationSpotShape[];
@@ -89,7 +96,10 @@ const aliases: Readonly<Record<string, DestinationSpotName>> = {
   "post-shift": "post-shift",
   "shift-center": "shift-center",
   "shift-centre": "shift-center",
-  "shifts": "shift-center"
+  "shifts": "shift-center",
+  "find-work": "find-work",
+  "browse-shifts": "find-work",
+  "search-shifts": "find-work"
 };
 
 /** Recognise menu/tab destinations, not action controls on detail screens. */

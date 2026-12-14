@@ -89,6 +89,7 @@ function app(platform, { readOnly = false, instances = 1, workerParent = null } 
         if (name in modules) return modules[name];
         if (name === '@chemisttasker/shared-core') return {
           ...load('shared-core/src/domains/shifts/bookingNotes.ts'), ...load('shared-core/src/transport/application.ts'),
+          ...load('shared-core/src/utils/slotDisplay.ts'),
           bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false,
         };
         if (name === '@/features/booking-notes/BookingNotes') return load('frontend_mobile/features/booking-notes/BookingNotes.tsx');

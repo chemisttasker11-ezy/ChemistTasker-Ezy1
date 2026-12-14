@@ -598,7 +598,7 @@ function shiftsScreenHarness(who) {
       './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
       './BookingChanges': { BookingChanges: 'BookingChanges' },
       './ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
-      '@chemisttasker/shared-core': { ...core, bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false },
+      '@chemisttasker/shared-core': { ...load('../shared-core/src/utils/slotDisplay.ts', {}), ...core, bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false },
       '../../../features/nextShift/confirmedShiftTimezone': load('features/nextShift/confirmedShiftTimezone.ts', {}),
     });
     common['./WorkerBookedShifts'] = { ...booked, PharmacyDetailsDialog: 'PharmacyDetailsDialog' };
@@ -658,11 +658,11 @@ test('worker Confirmed route shows exact assigned wall dates and changes rather 
   const h = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, assignedOccurrences }]] });
   const tree = await h.open();
   const text = textOf(tree);
-  assert.match(text, /8 Jan 2027.*19:00.*08:00/);
+  assert.match(text, /8 Jan 2027.*7:00 PM.*8:00 AM/);
   assert.match(text, /Pharmacy time zone unavailable/);
-  assert.match(text, /Pharmacy time zone: Australia\/Sydney/);
+  assert.match(text, /Sydney time/);
   assert.match(text, /Confirmed.*3.*dates/);
-  assert.doesNotMatch(text, /1 Jan 2026|Australia\/Brisbane|16:00/);
+  assert.doesNotMatch(text, /1 Jan 2026|Brisbane time|4:00 PM/);
   assert.deepEqual(find(tree, x => x.type === 'BookingChanges').map(x => x.props.change.version), ['frozen-known', 'frozen-unknown']);
   assert.match(text, /Pharmacy details/);
   for (const type of ['BookingAgreements', 'BookingNotes', 'CancellationLink']) {
@@ -675,7 +675,7 @@ test('worker Confirmed route shows exact assigned wall dates and changes rather 
   assert.match(textOf(await older.open()), /1 Jan 2026/);
 
   const history = h.renderWorkerHistoryCard({ ...row, assignedOccurrences });
-  assert.match(textOf(history), /1 Jan 2026.*08:00.*16:00.*Worked.*1.*date/);
+  assert.match(textOf(history), /1 Jan 2026.*8:00 AM.*4:00 PM.*Worked.*1.*date/);
   assert.match(textOf(history), /Rate your shift/);
   assert.doesNotMatch(textOf(history), /Jan 2027|Pharmacy time zone unavailable/);
   assert.equal(find(history, x => x.type === 'BookingChanges').length, 0, 'terminal History never mounts live change actions');

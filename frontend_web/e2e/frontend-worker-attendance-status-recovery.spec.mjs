@@ -109,7 +109,7 @@ test('healthy published shifts keep the pharmacy-local overnight hours in a UTC 
   await expect(page.getByText('Not clocked in', { exact: true })).toBeVisible();
   const roster = page.getByRole('region', { name: 'Published shifts' });
   await expect(roster.getByRole('heading', { name: 'Overnight Pharmacy' })).toBeVisible();
-  await expect(roster.getByText(/23:45 – 06:15/)).toBeVisible();
+  await expect(roster.getByText(/11:45 PM – 6:15 AM \(next day\)/)).toBeVisible();
   await expect(roster.getByText('Read-only roster', { exact: true })).toBeVisible();
   if (process.env.CT_WAVE123_ATTENDANCE_CAPTURE) {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

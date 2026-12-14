@@ -1,3 +1,4 @@
+import { formatSlotDate } from '@chemisttasker/shared-core';
 import React, { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Surface, Text, TextInput } from 'react-native-paper';
@@ -102,12 +103,12 @@ function DatesOff({ onChanged }: { onChanged: () => void }) {
     {pending.current && <Button onPress={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
     {ready && !rows.length && <Text>No dates off saved.</Text>}
     {rows.map(row => <View key={row.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text>{row.date}</Text>
-      <Button accessibilityLabel={`Remove date off ${row.date}`} disabled={busy || !row.updatedAt || Boolean(pending.current)}
+      <Text>{formatSlotDate(row.date)}</Text>
+      <Button accessibilityLabel={`Remove date off ${formatSlotDate(row.date)}`} disabled={busy || !row.updatedAt || Boolean(pending.current)}
         onPress={() => { if (mayWrite() && !flight.current && !pending.current) setTarget(row); }}>Remove</Button>
     </View>)}
     {target && <View style={{ gap: 8 }}>
-      <Text>Remove {target.date} as a date off? Your saved regular hours will apply again.</Text>
+      <Text>Remove {formatSlotDate(target.date)} as a date off? Your saved regular hours will apply again.</Text>
       <Button onPress={remove} disabled={busy || Boolean(pending.current)}>Confirm remove date off</Button>
       <Button onPress={() => setTarget(null)} disabled={busy || Boolean(pending.current)}>Keep date off</Button>
     </View>}

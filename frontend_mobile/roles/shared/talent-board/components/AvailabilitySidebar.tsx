@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Button, Divider, IconButton, Surface, Text } from 'react-native-paper';
@@ -82,7 +83,7 @@ export default function AvailabilitySidebar({
                 const end = slot.endTime ?? (slot as any).end_time ?? null;
                 return (
                   <Text key={`${slot.date}-${idx}`} style={styles.infoText}>
-                    {slot.date} {slot.isAllDay ? '- All Day' : start && end ? `- ${start}-${end}` : '- Time not set'}
+                    {formatSlotLabel({ date: slot.date, isAllDay: slot.isAllDay, startTime: start, endTime: end })}
                   </Text>
                 );
               })}

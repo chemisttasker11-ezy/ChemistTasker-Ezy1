@@ -35,7 +35,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     ...common,
     'date-fns': {}, '@chemisttasker/shared-core/skills_registry.json': {},
     '@chemisttasker/shared-core': { shiftRequirementGroups: () => ({ requiredSkills: [], preferredSkills: [], software: [] }),
-      ...visibility },
+      ...visibility, ...load('../shared-core/src/utils/slotDisplay.ts', {}) },
     '../../PharmacyContextDetails': { PharmacyContextDetails: 'PharmacyContextDetails' },
     '../../ShiftSummary': { ShiftSummary: props => jsx('ShiftSummary', { children: [props.children, props.footer, props.status] }), slotRateText: () => '' },
     '../../../skills/ReportButton': { ReportButton: 'ReportButton' },
@@ -67,7 +67,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
   } };
   let pendingOffers = sourcedOffers ?? [offer], exactReadError;
   const offerDialog = personalOffer ? load(path + 'ShiftsBoard/components/ShiftEngagementTermsDialog.tsx', {
-    ...common, '../../cancellation-policy-review': policy, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
+    ...common, '@chemisttasker/shared-core': load('../shared-core/src/utils/slotDisplay.ts', {}), '../../cancellation-policy-review': policy, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
     '@/components/ui': { BottomSheet: ({ open, title, children, footer }) => open
       ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
   }).default : 'TermsDialog';

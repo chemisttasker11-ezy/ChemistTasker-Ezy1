@@ -146,7 +146,7 @@ export default function OrganizationOverviewPage() {
   const secondaryAction = canManageRoster && canManagePharmacies
     ? { label: "Manage pharmacies", icon: <Store />, onClick: () => navigate("/dashboard/organization/manage-pharmacies") }
     : canManageRoster
-      ? { label: "Shift Centre", icon: <CalendarDays />, onClick: () => navigate("/dashboard/organization/shift-center") }
+      ? { label: "Shift Centre", icon: <DestinationSpot name="shift-center" inheritInk />, onClick: () => navigate("/dashboard/organization/shift-center") }
       : undefined;
 
   const metrics: DashboardMetric[] = [

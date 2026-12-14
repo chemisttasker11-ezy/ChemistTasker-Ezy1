@@ -102,7 +102,7 @@ test('seeded availability persists regular hours, dates off and review without r
   expect(withOff.find(row => row.id === created.id)).toEqual(created);
   expect(withOff.find(row => row.id === offReceipt.id)).toMatchObject({ date, is_unavailable: true, is_all_day: true });
   await expect(page.getByText(note, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: `Remove date off ${date}`, exact: true }).click();
+  await page.getByRole('button', { name: `Remove date off ${new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(date))}`, exact: true }).click();
   const removeOffResponse = responseFor(page, 'POST', changePath);
   await page.getByRole('group', { name: 'Confirm removing date off', exact: true })
     .getByRole('button', { name: 'Confirm remove date off', exact: true }).click();

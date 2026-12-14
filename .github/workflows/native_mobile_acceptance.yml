@@ -563,6 +563,7 @@ jobs:
           snapshot_android_host before || true
           maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          maestro --device "$ANDROID_SERIAL" test --test-output-dir /tmp/native-more-footer frontend_mobile/.maestro/native-more-footer-acceptance.yaml
           # Preserve the C no-finance assertion before introducing engine fixtures.
           python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
@@ -631,6 +632,7 @@ jobs:
             /tmp/android-native-flags-stderr.txt
             /tmp/android-native-flags-tail.txt
             /tmp/maestro-version-android.txt
+            /tmp/native-more-footer
             ~/.maestro/tests
           if-no-files-found: ignore
 
@@ -1250,6 +1252,7 @@ jobs:
           # transitions through Apple's supported simulator privacy command.
           python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
           python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+          maestro --device "$SIM_UDID" test --test-output-dir /tmp/native-more-footer frontend_mobile/.maestro/native-more-footer-acceptance.yaml
           # Preserve the C no-finance assertion before introducing engine fixtures.
           python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
           maestro --device "$SIM_UDID" test /tmp/native-engine-acceptance.yaml
@@ -1338,6 +1341,7 @@ jobs:
             /tmp/native-share-test.log
             /tmp/native-share-dismissal.xcresult
             /tmp/native-share-dismissal.log
+            /tmp/native-more-footer
             ~/.maestro/tests
           if-no-files-found: ignore
 

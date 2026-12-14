@@ -1,3 +1,4 @@
+import { pharmacyZoneLabel, formatSlotHours } from '@chemisttasker/shared-core';
 // The worker's booked shifts (Shift Centre Confirmed and History), in the owner Shift Centre style: one card per shift
 // with the pharmacy, role, rate and dates, and the actions that fit the moment (pharmacy details before the shift;
 // invoice and rating after it). The pharmacy details dialog is shared by both.
@@ -33,11 +34,10 @@ const dateBits = (raw?: string | null) => {
   if (!parsed || Number.isNaN(parsed.getTime())) return { day: "", date: raw || "Date to confirm" };
   return { day: parsed.toLocaleDateString("en-AU", { weekday: "short" }), date: parsed.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) };
 };
-const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : "--");
 
 function bookedTimeZoneLabel(displayTimezone: unknown): string | undefined {
   if (displayTimezone === null) return "Pharmacy time zone unavailable";
-  if (typeof displayTimezone === "string" && displayTimezone) return `Pharmacy time zone: ${displayTimezone}`;
+  if (typeof displayTimezone === "string" && displayTimezone) return `${pharmacyZoneLabel(displayTimezone)} time`;
   return undefined;
 }
 
@@ -132,7 +132,7 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
                         <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: "var(--ct-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>{bits.day}</Typography>
                         <Typography sx={{ fontSize: 14.5, fontWeight: 600, color: "var(--ct-text-primary)" }}>{bits.date}</Typography>
                         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: "var(--ct-text-secondary)", "& svg": { width: 13, height: 13 } }}>
-                          <Clock aria-hidden /><Typography sx={{ fontSize: 12.5, color: "inherit", fontVariantNumeric: "tabular-nums" }}>{clock(slot.startTime)} – {clock(slot.endTime)}</Typography>
+                          <Clock aria-hidden /><Typography sx={{ fontSize: 12.5, color: "inherit", fontVariantNumeric: "tabular-nums" }}>{formatSlotHours(slot)}</Typography>
                         </Stack>
                         {slot.timeZoneLabel && <Typography sx={{ fontSize: 12.5, color: "var(--ct-text-secondary)" }}>{slot.timeZoneLabel}</Typography>}
                       </Box>

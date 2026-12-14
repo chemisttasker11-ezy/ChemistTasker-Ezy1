@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours, formatSlotLabel } from '@chemisttasker/shared-core';
 import { BRAND_COLORS } from "../../constants/brandTheme";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -732,7 +733,7 @@ export default function WorkerAttendancePage() {
                       <Typography fontWeight={600}>{cover.pharmacy_name}</Typography>
                       <Typography variant="body2" color="text.secondary">
                         {humanizeEnum(cover.cover_type)}
-                        {first ? ` · ${first.date} · ${first.start_time.slice(0, 5)}–${first.end_time.slice(0, 5)}` : ""}
+                        {first ? ` · ${formatSlotLabel({ date: first.date, startTime: first.start_time, endTime: first.end_time })}` : ""}
                       </Typography>
                     </Box>
                     {cover.engagement_terms_accepted_at ? (
@@ -820,7 +821,7 @@ export default function WorkerAttendancePage() {
           ) : (
             <Stack spacing={1.25} aria-busy={loadingShifts}>
               {rosterShifts.map((shift) => {
-                const timeBand = `${shift.start_time.slice(0, 5)} – ${shift.end_time.slice(0, 5)}`;
+                const timeBand = formatSlotHours({ startTime: shift.start_time, endTime: shift.end_time });
                 const isAck = shift.is_acknowledged;
                 const acknowledgement = acknowledgementByAssignment.get(shift.assignment_id);
                 const acknowledging = acknowledgingPeriodId === shift.period_id;
@@ -848,7 +849,7 @@ export default function WorkerAttendancePage() {
                           <Pill tone="navy" label={humanizeEnum(shift.role)} />
                         </Stack>
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontVariantNumeric: "tabular-nums" }}>
-                          {moment(shift.slot_date).format("ddd D MMM YYYY")} · {timeBand}
+                          {formatSlotDate(shift.slot_date)} · {timeBand}
                         </Typography>
                         {shift.planned_breaks?.map((row,index)=><Typography key={index} variant="body2">Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Typography>)}
                       </Box>

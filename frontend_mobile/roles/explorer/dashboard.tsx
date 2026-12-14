@@ -1,9 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Briefcase, CalendarCheck, Heart, Megaphone, Search, ShieldCheck, Sparkles, Store, UserRound } from 'lucide-react-native';
+import { Briefcase, CalendarCheck, Heart, Megaphone, ShieldCheck, Sparkles, Store, UserRound } from 'lucide-react-native';
 import { fetchPublicShifts, getExplorerDashboard, getExplorerPosts, getOnboardingDetail } from '@chemisttasker/shared-core';
 import { ContentState, SectionCard, ViewAllLink } from '@/components/ui';
+import DestinationSpot from '@/components/ui/DestinationSpot';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import getShiftPharmacyName from '@/roles/shared/shifts/utils/getShiftPharmacyName';
@@ -157,7 +158,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
         title: 'Find your next shift',
         body: 'Public opportunities for people new to pharmacy on ChemistTasker.',
         action: 'Browse shifts',
-        icon: <Search />,
+        icon: <DestinationSpot name="find-work" />,
         onPress: () => go('/explorer/shifts'),
       }),
     };
@@ -213,7 +214,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
             </>}
       </SectionCard>
 
-      <SectionCard title="Open opportunities" icon={<Search />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
+      <SectionCard title="Open opportunities" icon={<DestinationSpot name="find-work" />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
         {loading ? (
           <BlockLoading rows={3} />
         ) : data?.shifts == null ? (

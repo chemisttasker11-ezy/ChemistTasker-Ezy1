@@ -110,6 +110,7 @@ export type WorkerShift = {
   shiftId: number | null;
   /** `roster` rows are internal rostered shifts (My roster); `booked` rows are confirmed shift bookings. */
   source: 'booked' | 'roster';
+  timezone: string;
   pharmacyName: string;
   /** Street address for Directions; roster rows carry only the pharmacy name. */
   address: string;
@@ -175,6 +176,7 @@ export function bookedShiftOverview(shifts: BookedShiftLike[], now: Date, resolv
         key,
         shiftId: shift.id,
         source: 'booked',
+        timezone: displayTimezone,
         pharmacyName: shift.pharmacyDetail?.name || shift.pharmacyName || 'Pharmacy',
         address: addressOf(shift.pharmacyDetail),
         role: shift.roleNeeded ?? '',
@@ -211,10 +213,22 @@ export function rosterDateWindow(now: Date) {
   return { startDate: day(-2), endDate: day(ROSTER_DAYS) };
 }
 
+/** Seven pharmacy-local dates, including an overnight shift still in progress. */
+export function workerWeek(rows: WorkerShift[], now: Date, formatMinute: PharmacyWallMinute) {
+  const todayByZone = new Map<string, number>();
+  return rows.filter(({ timezone, date, start, end }) => {
+    if (end <= now) return false;
+    if (!todayByZone.has(timezone)) {
+      todayByZone.set(timezone, rosterDayStamp(formatMinute(now.toISOString(), timezone).slice(0, 10)));
+    }
+    const daysAway = (rosterDayStamp(date) - todayByZone.get(timezone)!) / DAY_MS;
+    return (daysAway >= 0 && daysAway < ROSTER_DAYS) || (daysAway === -1 && start <= now);
+  });
+}
+
 /** Use the server's occurrence instants (including the offset chosen at a DST fold). Never guess from the phone. */
 export function rosterShifts(rows: RosterRowLike[], now: Date, formatMinute: PharmacyWallMinute) {
   const list: WorkerShift[] = [];
-  const todayByZone = new Map<string, number>();
   let timingUnavailable = false;
   for (const row of rows) {
     if (row.isUnpublished || row.coverReleasedAt) continue;
@@ -237,13 +251,8 @@ export function rosterShifts(rows: RosterRowLike[], now: Date, formatMinute: Pha
       timingUnavailable = true;
       continue;
     }
-    if (end <= now.getTime()) continue;
-    if (!todayByZone.has(timezone)) {
-      todayByZone.set(timezone, rosterDayStamp(formatMinute(now.toISOString(), timezone).slice(0, 10)));
-    }
-    const daysAway = (day - todayByZone.get(timezone)!) / DAY_MS;
-    if (!(daysAway >= 0 && daysAway < ROSTER_DAYS) && !(daysAway === -1 && start <= now.getTime())) continue;
     list.push({
+      timezone,
       key: `roster-${row.id}`,
       shiftId: row.shiftDetail?.id ?? row.shift ?? null,
       source: 'roster',
@@ -255,7 +264,7 @@ export function rosterShifts(rows: RosterRowLike[], now: Date, formatMinute: Pha
       end: new Date(end),
     });
   }
-  return { rows: list.sort((a, b) => a.start.getTime() - b.start.getTime()), timingUnavailable };
+  return { rows: workerWeek(list, now, formatMinute).sort((a, b) => a.start.getTime() - b.start.getTime()), timingUnavailable };
 }
 
 /** How long before the start the Now card offers Clock in (and how it reads "soon"). */
