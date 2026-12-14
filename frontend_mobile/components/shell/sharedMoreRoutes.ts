@@ -22,7 +22,12 @@ export function isSharedMoreScreen(path: string): boolean {
   if (root === 'share') return section === 'saved';
   if (root === 'profile') return ['ratings', 'network'].includes(section);
   if (root === 'settings') return section === 'mobile';
-  if (root === 'marketplace' && (section === 'new' || rest.includes('scan'))) return false;
+  if (root === 'marketplace') {
+    const [area, step] = rest;
+    if (section === 'new' || rest.includes('scan')) return false;
+    if (section === 'ethical' && ((area === 'listings' && step === 'new')
+      || (area === 'inventory' && step === 'import'))) return false;
+  }
   if (root === 'finance' && section === 'invoices' && rest.includes('payment')) return false;
   return true;
 }

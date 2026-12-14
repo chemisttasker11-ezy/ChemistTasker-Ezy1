@@ -86,6 +86,27 @@ test('secure handoffs and scanners omit the footer, and stale account/session ac
   assert.equal(routes.isSharedMoreScreen('/share/saved'), true);
 });
 
+test('nested marketplace write wizards keep existing full-screen navigation', async () => {
+  const app = setup('owner');
+  await app.render();
+  app.open('/marketplace');
+  assert.ok(await app.render());
+  for (const path of [
+    '/marketplace/ethical/listings/new',
+    '/marketplace/ethical/listings/new/s8',
+    '/marketplace/ethical/inventory/import',
+    '/marketplace/ethical/inventory/import/review?id=42',
+  ]) {
+    assert.equal(routes.isSharedMoreScreen(path), false, path);
+    app.scope.pathname = path;
+    assert.equal(await app.render(), undefined, path);
+  }
+  for (const path of ['/marketplace/ethical/listings', '/marketplace/ethical/inventory']) {
+    app.scope.pathname = path;
+    assert.ok(await app.render(), path);
+  }
+});
+
 test('uses the delegated admin tab target without manufacturing extra tabs', async () => {
   const app = setup('admin');
   await app.render();
