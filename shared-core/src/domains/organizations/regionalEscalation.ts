@@ -1,5 +1,5 @@
 import { fetchApi, getSessionGeneration } from '../../transport/application';
-import type { RegionalEscalationPolicy } from '../../contracts/organizations';
+import type { PublicPharmacistAdvertisingStatus, RegionalEscalationPolicy } from '../../contracts/organizations';
 
 export function getRegionalEscalationPolicy(organizationId: number, signal?: AbortSignal) {
   return fetchApi<RegionalEscalationPolicy>(`/organizations/${organizationId}/regional-escalation/`, { signal });
@@ -26,4 +26,18 @@ export function pharmacistAdvertisingMessage(pharmacy: unknown, role: string, vi
   const p = pharmacy as { publicPharmacistAdvertising?: { ready?: boolean; detail?: string }; public_pharmacist_advertising?: { ready?: boolean; detail?: string } } | null;
   const status = p?.publicPharmacistAdvertising ?? p?.public_pharmacist_advertising;
   return status?.ready === true ? null : status?.detail || 'Before public pharmacist advertising, complete the current proprietor’s mobile confirmation and AHPRA check in pharmacy details. You can save this form as a private draft.';
+}
+
+/** Only the server’s explicit publication refusal supersedes cached readiness. */
+export function refusedPublicPharmacistAdvertising(error: unknown): PublicPharmacistAdvertisingStatus | null {
+  const request = error as { payload?: unknown; response?: { data?: unknown } } | null;
+  const body = (request?.payload ?? request?.response?.data) as { code?: unknown; detail?: unknown; proprietor_state?: unknown } | null;
+  if (body?.code !== 'PROPRIETOR_VERIFICATION_REQUIRED') return null;
+  const state = body.proprietor_state;
+  return {
+    ready: false,
+    state: state === 'MISSING' || state === 'REJECTED' || state === 'EXPIRED' || state === 'REVOKED' ? state : 'PENDING',
+    detail: typeof body.detail === 'string' && body.detail.trim()
+      ? body.detail : 'Open Pharmacy details to check what’s needed before publishing this shift.',
+  };
 }
