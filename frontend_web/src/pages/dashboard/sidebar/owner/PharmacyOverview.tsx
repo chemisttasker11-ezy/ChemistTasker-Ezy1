@@ -141,7 +141,7 @@ export default function PharmacyOverview({ hidden, firstLoad, listsUnavailable, 
               <ActionRow icon={<Star />} tone="violet" title="Add a favourite locum" onClick={() => { setTab("locums"); inviteLocum(); }} />
               <ActionRow icon={<ShieldCheck />} tone="blue" title="Invite an admin" detail="Share the running of the pharmacy" onClick={() => { setTab("admins"); inviteAdmin(); }} />
               <ActionRow icon={<CalendarClock />} tone="cyan" title="Internal roster" detail="Plan your team's week" onClick={() => go("manage-pharmacies/roster")} />
-              <ActionRow icon={<DestinationSpot name="shift-center" />} tone="blue" title="Shift Centre" detail="Active, confirmed and past shifts" onClick={() => go("shift-center")} />
+              <ActionRow icon={<DestinationSpot name="shift-center" />} tone="violet" title="Shift Centre" detail="Active, confirmed and past shifts" onClick={() => go("shift-center")} />
               <ActionRow icon={<Wallet />} tone="cyan" title="Workforce & payroll" detail="Timesheets, leave and pay settings" onClick={() => openWorkforce()} />
             </SectionCard>
           </Box>

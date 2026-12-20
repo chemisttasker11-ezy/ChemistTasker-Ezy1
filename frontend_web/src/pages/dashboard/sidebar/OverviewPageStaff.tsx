@@ -288,13 +288,13 @@ export default function OverviewPageStaff() {
 
   const actions: DashboardAction[] = isExplorer
     ? [
-        { title: "Find Opportunities", description: "Browse current pharmacy opportunities", icon: <DestinationSpot name="find-work" />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/public`), tone: "blue" },
+        { title: "Find Opportunities", description: "Browse current pharmacy opportunities", icon: <DestinationSpot name="find-work" />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/public`), tone: "cyan" },
         { title: "Set Availability", description: "Show when you are available for suitable opportunities", icon: <Clock />, onClick: () => navigate(`/dashboard/${roleSegment}/availability`), tone: "pink" },
         { title: "Complete Profile", description: "Keep your entry-level profile ready for pharmacies", icon: <CircleUserRound />, onClick: () => navigate(`/dashboard/${roleSegment}/onboarding`), tone: "purple" },
         { title: "Talent Hub", description: "Publish interests and explore the pharmacy community", icon: <Heart />, onClick: () => navigate(`/dashboard/${roleSegment}/interests`), tone: "cyan" },
       ]
     : [
-        { title: openShiftActionTitle, description: openShiftActionDescription, icon: <DestinationSpot name="find-work" />, onClick: () => navigate(openShiftPath), tone: "blue" },
+        { title: openShiftActionTitle, description: openShiftActionDescription, icon: <DestinationSpot name="find-work" />, onClick: () => navigate(openShiftPath), tone: "cyan" },
         { title: "Publish Availability", description: "Make your next available times visible", icon: <Clock />, onClick: () => navigate(publishAvailabilityPath), tone: "pink" },
         { title: "My Roster", description: "See the shifts your pharmacy expects you on", icon: <CalendarDays />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/roster`), tone: "purple" },
         { title: "Confirmed Shifts", description: "Review work that is locked in", icon: <ShieldCheck />, onClick: () => navigate(`/dashboard/${roleSegment}/shifts/confirmed`), tone: "cyan" },
