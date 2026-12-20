@@ -315,7 +315,7 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
       await coverWorker.reload();
       await expect(coverWorker.getByRole('heading', { name: pharmacy.name, exact: true })).toBeVisible();
       await expect(coverWorker.getByText('Mon, 7 Jan', { exact: true })).toBeVisible();
-      await expect(coverWorker.getByText('11:00 - 13:00', { exact: true })).toBeVisible();
+      await expect(coverWorker.getByText('11:00 AM – 1:00 PM', { exact: true })).toBeVisible();
       await expect(coverWorker.getByRole('heading', { name: '75/hr', exact: true })).toBeVisible();
       await expect(coverWorker.getByRole('button', { name: 'Apply Now', exact: true })).toBeEnabled();
       await expect(coverWorker.getByText('Connected fixture worker', { exact: true })).toHaveCount(0);

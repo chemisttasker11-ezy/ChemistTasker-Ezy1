@@ -1,3 +1,4 @@
+import * as slotDisplay from '../../utils/slotDisplay';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -27,7 +28,7 @@ function screen(platform: string, api: any, online = true) {
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (['@mui/material', 'react-native', 'react-native-paper', '@/features/parity/ParityUI'].includes(name)) return ui;
     if (name === '@react-native-community/netinfo') return { default: { fetch: async () => ({ isConnected: online }) } };
-    if (name === '@chemisttasker/shared-core') return { createAsyncScope, pharmacyUnavailability: api };
+    if (name === '@chemisttasker/shared-core') return { ...slotDisplay, createAsyncScope, pharmacyUnavailability: api };
     throw new Error(`Unmocked component import: ${name}`);
   }, { onLine: online });
   const render = () => { index = 0; const tree = (exports.default || exports.PharmacyUnavailability)({ pharmacyId: 7 }); while (effects.length) effects.shift()!(); return tree; };
@@ -45,7 +46,7 @@ describe('real pharmacy unavailable times controls', () => {
   it.each(['web', 'mobile'])('%s confirms the selected deletion and never removes on first click', async platform => {
     const deleted: number[] = [];
     const page = screen(platform, api({ remove: async (id: number) => { deleted.push(id); } }));
-    page.render(); await tick(); page.press('Remove unavailable time');
+    page.render(); await tick(); page.press('My unavailable times'); page.press('Remove unavailable time');
     expect(deleted).toEqual([]); page.press('Keep time'); expect(deleted).toEqual([]);
     page.press('Remove unavailable time'); page.press('Confirm removal'); await tick();
     expect(deleted).toEqual([9]);
@@ -54,7 +55,7 @@ describe('real pharmacy unavailable times controls', () => {
     let reject: (error: Error) => void = () => {};
     const calls: unknown[] = [];
     const page = screen(platform, api({ create: (body: unknown) => { calls.push(body); return new Promise((_resolve, fail) => { reject = fail; }); } }));
-    page.render(); await tick(); page.date('2027-01-13');
+    page.render(); await tick(); page.press('My unavailable times'); page.date('2027-01-13');
     const save = page.button('Save unavailable time'); (save.onClick || save.onPress)(); (save.onClick || save.onPress)(); await tick();
     expect(calls).toEqual([{ pharmacy: 7, date: '2027-01-13', start_time: '00:00', end_time: '00:00', is_all_day: true }]);
     reject(new Error('Try again')); await tick();
@@ -64,9 +65,9 @@ describe('real pharmacy unavailable times controls', () => {
   it.each(['web', 'mobile'])('%s refuses offline writes and late controls after account/pharmacy unmount', async platform => {
     const writes: unknown[] = [];
     const calls = api({ create: async (body: unknown) => { writes.push(body); } });
-    const offline = screen(platform, calls, false); offline.render(); await tick(); offline.date('2027-01-13'); offline.press('Save unavailable time'); await tick();
+    const offline = screen(platform, calls, false); offline.render(); await tick(); offline.press('My unavailable times'); offline.date('2027-01-13'); offline.press('Save unavailable time'); await tick();
     expect(writes).toEqual([]); expect(JSON.stringify(offline.render())).toContain('Reconnect');
-    const page = screen(platform, calls); page.render(); await tick(); page.date('2027-01-13');
+    const page = screen(platform, calls); page.render(); await tick(); page.press('My unavailable times'); page.date('2027-01-13');
     const stale = page.button('Save unavailable time'); page.unmount(); (stale.onClick || stale.onPress)(); await tick();
     expect(writes).toEqual([]);
   });

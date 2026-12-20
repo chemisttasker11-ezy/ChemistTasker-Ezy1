@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotLabel } from '@chemisttasker/shared-core';
 import { BRAND_COLORS } from '../../../constants/brandTheme';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
@@ -1086,12 +1087,12 @@ function AvailabilityPage({ role }: { role: string }) {
           >
             <Box>
               <Typography sx={{ fontWeight: 900, color: DNA.ink }}>
-                {e.date} - {e.isAllDay ? 'All Day' : `${e.startTime}-${e.endTime}`}
+                {formatSlotLabel(e)}
               </Typography>
               {e.isRecurring && (
                 <Typography variant="caption" sx={{ color: DNA.violet, fontWeight: 700 }}>
                   Repeats on {e.recurringDays.map(d => weekDays[d].label).join(', ')} until{' '}
-                  {e.recurringEndDate}
+                  {formatSlotDate(e.recurringEndDate)}
                 </Typography>
               )}
               {e.notifyNewShifts && (

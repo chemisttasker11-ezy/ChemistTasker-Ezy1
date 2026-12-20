@@ -194,6 +194,7 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
   const dialogPath = mobile
     ? 'frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx'
     : 'frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
+  Object.assign(imports['@chemisttasker/shared-core'], load('shared-core/src/utils/slotDisplay.ts'));
   const TermsDialog = load(dialogPath).default;
   let Component, props;
   if (dialogOnly) {
@@ -386,9 +387,9 @@ export function coverTermsTests(platform) {
       await ui.open();
       assert.equal(ui.dialogsUsed.length, 1, 'Import the existing ShiftEngagementTermsDialog');
       assert.match(text(ui.dialog()), /73\.50/);
-      assert.match(text(ui.dialog()), /2026-10-29/);
-      assert.match(text(ui.dialog()), /08:00/);
-      assert.match(text(ui.dialog()), /10:00/);
+      assert.match(text(ui.dialog()), /Thu, 29 Oct 2026/);
+      assert.match(text(ui.dialog()), /8:00 AM/);
+      assert.match(text(ui.dialog()), /10:00 AM/);
       assert.equal(ui.calls.filter(call => call[0] === 'accept').length, 0, 'Opening does not accept');
     });
   }

@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 // ReviewOfferSlotList - Mobile React Native version
 // Displays list of counter offer slots with exact web logic
 
@@ -5,7 +6,6 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Card, Text } from 'react-native-paper';
 import { Shift } from '@chemisttasker/shared-core';
-import { formatDateLong } from '../utils/date';
 import { expandOfferSlotsForDisplay } from '../utils/shift';
 import { colors, themed } from '@/constants/tokens';
 
@@ -38,10 +38,10 @@ const ReviewOfferSlotList: React.FC<ReviewOfferSlotListProps> = ({ offers, shift
                                         >
                                             <Card.Content style={styles.slotContent}>
                                                 <Text variant="bodyMedium" style={styles.slotDate}>
-                                                    {slot.date ? formatDateLong(slot.date) : `Slot ${slotId ?? ''}`}
+                                                    {slot.date ? formatSlotDate(slot.date) : `Slot ${slotId ?? ''}`}
                                                 </Text>
                                                 <Text variant="bodySmall" style={styles.slotTime}>
-                                                    {(slot.proposedStartTime || slot.startTime || '').toString().slice(0, 5)} - {(slot.proposedEndTime || slot.endTime || '').toString().slice(0, 5)}
+                                                    {formatSlotHours({ startTime: slot.proposedStartTime || slot.startTime, endTime: slot.proposedEndTime || slot.endTime })}
                                                 </Text>
                                                 <Text variant="bodySmall" style={styles.slotRate}>
                                                     Rate: {slot.proposedRate ?? slot.rate ?? 'N/A'}

@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -710,7 +711,7 @@ export default function PitchDialog(props: {
                   <View key={`${entry.date}-${index}`} style={styles.slotItem}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontWeight: '600' }}>
-                        {entry.date} - {entry.isAllDay ? 'All Day' : `${entry.startTime}-${entry.endTime}`}
+                        {formatSlotLabel(entry)}
                       </Text>
                       {entry.notes ? <Text style={styles.smallMuted}>{entry.notes}</Text> : null}
                     </View>

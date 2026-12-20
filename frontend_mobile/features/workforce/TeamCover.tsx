@@ -1,3 +1,4 @@
+import { formatSlotLabel, pharmacyZoneLabel } from '@chemisttasker/shared-core';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { ActivityIndicator, Button, Card, Text } from 'react-native-paper';
@@ -7,14 +8,15 @@ import { ChoiceChips, InfoNote, Section } from '@/features/parity/ParityUI';
 import { Button as KitButton, ContentState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 
-type TeamCoverProps = { pharmacyId: number; onChanged?: () => void; onExit?: () => void };
+type TeamCoverProps = { pharmacyId: number; embedded?: boolean; onChanged?: () => void; onExit?: () => void };
 
 export function TeamCover(props: TeamCoverProps) {
   const { user } = useAuth();
   return <TeamCoverPanel key={`${user?.id}:${props.pharmacyId}`} {...props} />;
 }
 
-export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps) {
+export function TeamCoverPanel({ pharmacyId, onChanged, onExit, embedded = false }: TeamCoverProps) {
+  const [expanded, setExpanded] = useState(false);
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 360 || fontScale >= 1.3;
   const scope = useRef(createAsyncScope()).current, pending = useRef(false);
@@ -37,6 +39,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
           || typeof row.role !== 'string' || !Array.isArray(row.candidates) || !Array.isArray(row.invitations))) {
         throw new Error('Unconfirmed team cover');
       }
+      if (result.requests.some(row => row.can_respond || row.can_invite || result.can_manage)) setExpanded(true);
       setBoard(result);
     }
     catch (e: unknown) {
@@ -75,13 +78,22 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
     }
     catch (e: any) { if (ticket.isCurrent()) setError(e?.message || 'Unable to review this cover request. Refresh and contact the manager.'); }
   };
-  return <Section title="Team cover" description="A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.">
+  const count = board?.requests.length ?? 0;
+  const disclosure = embedded && !loading && !error && !notice && readIssue !== 'unavailable';
+  const heading = count ? `Team cover · ${count}` : 'Team cover';
+  const show = !disclosure || expanded;
+  return <Section title={embedded ? heading : 'Team cover'}
+    action={disclosure ? <Button mode="text" accessibilityLabel={expanded ? 'Hide team cover' : 'Show team cover'}
+      accessibilityState={{ expanded }} disabled={busy || !!preview || !!approve}
+      contentStyle={{ minHeight: 44 }} onPress={() => setExpanded(!expanded)}>{expanded ? 'Hide' : 'Show'}</Button> : undefined}
+    description={!embedded || (show && count > 0) ? 'The shift stays with the rostered worker until a manager approves a replacement or explicitly releases them.' : undefined}>
+    {show ? <>
     {!readIssue ? <Button mode="outlined" disabled={busy || loading} onPress={() => void load()}>Refresh team cover</Button> : null}
     {loading ? <ActivityIndicator accessibilityLabel="Loading team cover" /> : null}
     {readIssue ? <ContentState kind={readIssue === 'access' ? 'forbidden' : 'error'}
       title={readIssue === 'access' ? 'Team cover access unavailable' : 'Team cover did not load'}
       description={readIssue === 'access'
-        ? 'We couldn’t verify that you can view cover requests at this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.'
+        ? 'Ask your pharmacy manager about team cover access.'
         : 'Try again to check the latest requests at this pharmacy.'}
       actionLabel={readIssue === 'access' && onExit ? 'Open my roster' : 'Refresh team cover'}
       onAction={readIssue === 'access' && onExit ? onExit : () => void load()}
@@ -90,11 +102,11 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
     {notice ? <InfoNote title="Cover updated">{notice}</InfoNote> : null}
     {board ? <>
       <Text variant="titleMedium">{board.pharmacy_name}</Text>
-      <Text>{board.worker_publication_enabled ? 'Workers can share their requests with this pharmacy’s team.' : 'A roster manager controls sharing and invitations for this pharmacy.'} Outside cover uses the existing posted shift review.</Text>
+      {!embedded ? <Text>{board.worker_publication_enabled ? 'Your team here can see shared cover requests.' : 'Roster managers choose who sees cover requests here.'}</Text> : null}
       {!board.requests.length ? <Text>No pending team cover requests.</Text> : null}
       {board.requests.map(row => <Card key={row.id} mode="outlined"><Card.Content style={{ gap: 10 }}>
         <Text variant="titleSmall">{row.requester_name} · {row.kind === 'SWAP' ? 'Named colleague request' : 'Cover request'}</Text>
-        <Text>{row.date} · {row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.timezone} · {row.role.replaceAll('_', ' ')}</Text>
+        <Text>{formatSlotLabel({ date: row.date, startTime: row.start_time, endTime: row.end_time })} · {pharmacyZoneLabel(row.timezone)} time · {row.role.replaceAll('_', ' ')}</Text>
         {row.request_timing?.message ? <InfoNote title="Request timing">{row.request_timing.message}</InfoNote> : null}
         {row.note ? <Text>{row.note}</Text> : null}
         <Text>{row.team_visible ? 'Shared with the internal pharmacy team' : 'Visible to the requester, managers and invited colleagues'}</Text>
@@ -111,7 +123,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
         {preview?.request_id === row.id ? <View style={{ gap: 8 }}>
           <InfoNote title="Review your cover commitment">
             {[
-              `${preview.snapshot.pharmacy_name} · ${preview.snapshot.date} · ${preview.snapshot.start_time.slice(0, 5)}–${preview.snapshot.end_time.slice(0, 5)} · ${preview.snapshot.timezone}`,
+              `${preview.snapshot.pharmacy_name} · ${formatSlotLabel({ date: preview.snapshot.date, startTime: preview.snapshot.start_time, endTime: preview.snapshot.end_time })} · ${pharmacyZoneLabel(preview.snapshot.timezone)} time`,
               ...teamCoverTerms(preview),
               'Your response is for this reviewed occurrence. Manager approval is still required.',
             ].join('\n\n')}
@@ -125,6 +137,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
           <Button disabled={busy} onPress={() => void run(() => teamCover.approve(approve.request, approve.target), 'Replacement approved. Review and republish the roster change.')}>Confirm replacement approval</Button>
         </InfoNote> : null}
       </Card.Content></Card>)}
+    </> : null}
     </> : null}
   </Section>;
 }

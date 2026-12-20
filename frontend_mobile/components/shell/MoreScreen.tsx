@@ -35,6 +35,7 @@ import { useLegalAgreementPrompt } from '@/components/LegalAgreementsPanel';
 import { useAuth } from '@/context/AuthContext';
 import { colorScheme, colors, font, radius, saveColorScheme, space, type } from '@/constants/tokens';
 import { type MoreItem, useShell } from './ShellContext';
+import { useRegisterMoreOrigin } from './SharedMoreFooter';
 
 const toolIcons: Record<string, LucideIcon> = {
   '/workforce/employment-engagements': HardHat,
@@ -144,6 +145,7 @@ function DarkModeRow() {
 export function MoreScreen({ children }: { children?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const shell = useShell();
+  const registerMoreOrigin = useRegisterMoreOrigin();
   const tools = usePlatformTools();
   const router = useRouter();
   const { logout, user } = useAuth();
@@ -164,7 +166,12 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
   // Sign out sits just above the tab bar, so a stray tap asks first.
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const open = (item: MoreItem) => (item.onPress ? item.onPress() : item.route ? shell.navigate(item.route) : undefined);
+  const open = (item: MoreItem) => {
+    if (item.onPress) return item.onPress();
+    if (!item.route) return;
+    registerMoreOrigin?.(item.route, shell.tabs);
+    shell.navigate(item.route);
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -220,7 +227,7 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
         <Rows items={account} tone="violet" onItem={open} />
         {user?.id != null && <>
           <Row item={{ label: 'Legal agreements', icon: ShieldCheck, route: '/settings/mobile' }} tone="violet"
-            onPress={() => shell.navigate('/settings/mobile')} />
+            onPress={() => open({ label: 'Legal agreements', icon: ShieldCheck, route: '/settings/mobile' })} />
           {legalReview ? <Text accessibilityLiveRegion="polite" style={styles.legalReview}>Please review your Terms of Service and Privacy Policy.</Text> : null}
         </>}
         {account.length || user?.id != null ? <View style={styles.divider} /> : null}

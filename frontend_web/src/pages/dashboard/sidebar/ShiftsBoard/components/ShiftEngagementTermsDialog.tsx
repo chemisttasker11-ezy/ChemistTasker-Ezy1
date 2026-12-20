@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -146,7 +147,7 @@ export default function ShiftEngagementTermsDialog({
                   {occurrences.map((item, index) => (
                     <Box key={`${item.slotId ?? 'shift'}-${item.date}-${index}`}>
                       <Typography variant="body2">
-                        {item.date} · {item.startTime}–{item.endTime}
+                        {formatSlotLabel(item)}
                         {item.agreedRate ? ` · Final ${item.agreedRate}/hr` : ''}
                         {item.unpaidBreakMinutes !== undefined ? ` · Unpaid break: ${item.unpaidBreakMinutes} minutes` : ''}
                       </Typography>

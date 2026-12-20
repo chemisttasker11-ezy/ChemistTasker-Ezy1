@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import type { Dispatch, SetStateAction } from 'react';
 import { Platform, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import {
@@ -500,7 +501,7 @@ export default function PostShiftTimetableStep({
           >
             <View style={{ flex: 1 }}>
               <Text style={styles.slotText}>
-                {formatLongSlotDate(slot.date)} · {slot.startTime} to {slot.endTime}
+                {formatSlotLabel(slot)}
               </Text>
               {slot.isRecurring ? (
                 <Text style={styles.slotRecurringText}>

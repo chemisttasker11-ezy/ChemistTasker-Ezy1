@@ -84,6 +84,7 @@ test('organization Invoices menu resolves the existing received workspace throug
   }
   const nav = execute('../src/navigation.tsx', {
     '@chemisttasker/shared-core': shared, './constants/adminCapabilities': shared,
+    './components/ui/DestinationSpot': componentModule('DestinationSpot'),
   });
   for (const capabilities of [[], ['manage_roster'], ['manage_staff', 'view_all_pharmacies']]) {
     const invoices = nav.getOrganizationNav(false, capabilities).filter(item => item.title === 'Invoices');

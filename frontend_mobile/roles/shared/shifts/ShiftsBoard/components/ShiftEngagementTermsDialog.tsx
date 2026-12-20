@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Square, SquareCheck } from 'lucide-react-native';
@@ -182,7 +183,7 @@ export default function ShiftEngagementTermsDialog({
                 {occurrences.map((item, index) => (
                   <View key={`${item.slotId ?? 'shift'}-${item.date}-${index}`}>
                     <Text style={styles.row}>
-                      {item.date} · {item.startTime}-{item.endTime}
+                      {formatSlotLabel(item)}
                       {item.agreedRate ? ` · Final ${item.agreedRate}/hr` : ''}
                       {item.unpaidBreakMinutes !== undefined ? ` · Unpaid break: ${item.unpaidBreakMinutes} minutes` : ''}
                     </Text>

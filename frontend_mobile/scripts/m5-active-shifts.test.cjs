@@ -38,6 +38,10 @@ function load(relative, imports, globals = {}) {
   }, { filename: relative });
   return module.exports;
 }
+const slotDisplay = load('../shared-core/src/utils/slotDisplay.ts', {});
+const bookingSelection = load('../shared-core/src/domains/shifts/bookingSelection.ts', {
+  '../../utils/slotDisplay': slotDisplay,
+});
 function collect(node, predicate, output = []) {
   if (Array.isArray(node)) {
     node.forEach(child => collect(child, predicate, output));
@@ -234,7 +238,7 @@ function cardFixture() {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': icons, '@/components/ui/Pill': { Pill: 'Pill' }, '@/constants/tokens': tokens,
     '../ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
-    '@chemisttasker/shared-core': { ...audienceModule.exports, ...deadlinePresentation, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
+    '@chemisttasker/shared-core': { ...audienceModule.exports, ...deadlinePresentation, ...bookingSelection, ...slotDisplay },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
     '@/features/cancellations/CancellationLink': { ShiftNoShowLink: 'ShiftNoShowLink' },
@@ -393,7 +397,7 @@ function mountedActive(overrides = {}) {
   const displayClock = paymentClockHarness(react);
   const core = {
     ...deadlinePresentation,
-    ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}),
+    ...bookingSelection, ...slotDisplay,
     payShiftWithPills: overrides.pills ?? (() => new Promise(() => {})),
     getPillsCancellationReview: async (...args) => {
       calls.pillsPreviews.push(args);

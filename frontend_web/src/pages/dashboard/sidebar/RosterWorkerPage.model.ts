@@ -28,6 +28,23 @@ export interface SlotDetail {
   end_time: string;
 }
 
+/** Calendar geometry uses pharmacy wall labels, not the viewer's conversion of server instants. */
+export function rosterCalendarWallRange(row: Pick<Assignment, 'slot_date' | 'slot_detail' | 'request_timing'>) {
+  const { start_time, end_time } = row.slot_detail;
+  const { startsAt, endsAt } = row.request_timing ?? {};
+  // Published occurrences carry explicit pharmacy-local dates and offsets, including over DST.
+  const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+  if (startsAt && endsAt && instant.test(startsAt) && instant.test(endsAt) &&
+      startsAt.startsWith(row.slot_date + 'T') && Date.parse(endsAt) > Date.parse(startsAt)) {
+    return { start: startsAt.slice(0, 19), end: endsAt.slice(0, 19) };
+  }
+  const clock = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/;
+  const day = new Date(row.slot_date + 'T00:00:00Z');
+  if (!Number.isFinite(day.getTime()) || !clock.test(start_time) || !clock.test(end_time)) return null;
+  if (end_time.slice(0, 5) <= start_time.slice(0, 5)) day.setUTCDate(day.getUTCDate() + 1);
+  return { start: row.slot_date + 'T' + start_time, end: day.toISOString().slice(0, 10) + 'T' + end_time };
+}
+
 export interface ShiftDetail {
   id: number;
   pharmacy_name: string;

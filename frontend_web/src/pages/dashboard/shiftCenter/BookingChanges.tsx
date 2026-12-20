@@ -1,3 +1,4 @@
+import { formatSlotHours, pharmacyZoneLabel } from '@chemisttasker/shared-core';
 import { useState } from 'react';
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
 import { decideBookedShiftChange, proposeBookedShiftChange, type ShiftBookingChange } from '@chemisttasker/shared-core';
@@ -27,7 +28,7 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
     const bookingZoneLabel = version.displayTimezone === undefined && side === 'worker'
         ? timeZoneLabel
         : version.displayTimezone
-            ? `Pharmacy time zone: ${version.displayTimezone}`
+            ? `${pharmacyZoneLabel(version.displayTimezone)} time`
             : 'Pharmacy time zone unavailable';
     const proposal = version.proposal;
     const expiredProposal = proposal && Date.parse(proposal.expiresAt) <= Date.now();
@@ -35,7 +36,7 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
         weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
     });
     const timed = (terms: { startTime: string; endTime: string; breakMinutes: number }) =>
-        `${terms.startTime.slice(0, 5)}–${terms.endTime.slice(0, 5)} · ${terms.breakMinutes} min break`;
+        `${formatSlotHours(terms)} · ${terms.breakMinutes} min break`;
 
     function update(key: keyof typeof draft, value: string) {
         setDraft((current) => ({ ...current, [key]: value }));

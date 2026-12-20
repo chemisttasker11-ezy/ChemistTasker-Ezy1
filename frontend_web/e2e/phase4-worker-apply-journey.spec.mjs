@@ -9,8 +9,8 @@ const cases = [
 ];
 const baseline = process.env.CT_APPLY_BASELINE === '1';
 const list = results => ({ results, count: results.length, next: null, previous: null });
-const name = 'Select shift at Synthetic Northbank Pharmacy, Friday, 15 January, 09:00 to 15:00';
-const second = 'Select shift at Synthetic Northbank Pharmacy, Friday, 22 January, 11:00 to 17:00';
+const name = 'Select shift at Synthetic Northbank Pharmacy, Fri, 15 Jan 2027, 9:00 AM – 3:00 PM';
+const second = 'Select shift at Synthetic Northbank Pharmacy, Fri, 22 Jan 2027, 11:00 AM – 5:00 PM';
 const slot = (id, day, start, end) => ({ id, date: `2027-01-${day}`, start_time: start + ':00', end_time: end + ':00', rate: '65.00' });
 
 async function capture(page, subject, info, label) {
@@ -132,10 +132,10 @@ for (const c of cases) {
         const breakdown = expand.or(page.getByRole('button', { name: 'Hide Details', exact: true }));
         await expect(breakdown).toBeVisible();
         if (await expand.isVisible()) await expand.press('Enter');
-        await expect(page.getByText('Friday, 15 January', { exact: true })).toBeVisible();
+        await expect(page.getByText(baseline ? 'Friday, 15 January' : 'Fri, 15 Jan 2027', { exact: true })).toBeVisible();
         await expect(checks).toHaveCount(0);
         await expect(page.getByText('Applied', { exact: true })).toHaveCount(1);
-        await expect(page.getByText('Friday, 22 January', { exact: true })).toHaveCount(0);
+        await expect(page.getByText(baseline ? 'Friday, 22 January' : 'Fri, 22 Jan 2027', { exact: true })).toHaveCount(0);
       }
       const readsBeforeReload = interestReads.length;
       await page.reload();

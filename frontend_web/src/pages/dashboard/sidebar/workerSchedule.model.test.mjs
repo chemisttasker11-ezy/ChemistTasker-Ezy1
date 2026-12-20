@@ -55,11 +55,13 @@ const rosterRow = {
   request_timing: { timezone: "Australia/Brisbane", starts_at: "2027-01-12T09:00:00+10:00", ends_at: "2027-01-12T17:00:00+10:00" },
 };
 test("published roster rejects wrong worker, excludes sibling and released rows, resolves model in the pharmacy zone", () => {
-  const result = { worker_id: 9, shifts: [
+  const result = { worker_id: 9, total_shifts: 3, shifts: [
     rosterRow, { ...rosterRow, assignment_id: 5, pharmacy_id: 102 },
     { ...rosterRow, assignment_id: 6, cover_released_at: "2027-01-10T08:00:00Z" },
   ] };
   assert.equal(publishedSchedule(result, 8, 101, formatPharmacyWallMinute), null);
+  assert.equal(publishedSchedule({ ...result, shifts: [] }, 9, 101, formatPharmacyWallMinute), null);
+  assert.equal(publishedSchedule({ worker_id: 9, shifts: [] }, 9, 101, formatPharmacyWallMinute), null);
   const read = publishedSchedule(result, 9, 101, formatPharmacyWallMinute);
   assert.deepEqual(Array.from(read.rows, row => row.key), ["roster-4"]);
   assert.equal(read.incomplete, false);
@@ -71,7 +73,7 @@ test("published roster needs explicit offset timestamps consistent with the sche
     { ...rosterRow, request_timing: { ...rosterRow.request_timing, starts_at: "2027-01-12T09:00:00" } },
     { ...rosterRow, request_timing: { ...rosterRow.request_timing, starts_at: "2027-01-12T09:00:00+11:00" } },
   ];
-  const read = publishedSchedule({ worker_id: 9, shifts }, 9, 101, formatPharmacyWallMinute);
+  const read = publishedSchedule({ worker_id: 9, total_shifts: shifts.length, shifts }, 9, 101, formatPharmacyWallMinute);
   assert.equal(read.rows.length, 0);
   assert.equal(read.incomplete, true);
 });

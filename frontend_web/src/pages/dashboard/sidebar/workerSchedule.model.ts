@@ -10,6 +10,7 @@ type Booking = {
 };
 type PublishedRoster = {
   worker_id: number;
+  total_shifts: number;
   shifts: readonly {
     assignment_id: number; pharmacy_id: number; pharmacy_name?: string; slot_date: string;
     start_time: string; end_time: string; cover_released_at?: string | null;
@@ -100,8 +101,8 @@ export function bookedSchedule(bookings: readonly Booking[], resolve: LocalTimeR
 /** The published-roster read is personal and excludes drafts; still confirm identity/scope before presenting it. */
 export function publishedSchedule(result: unknown, workerId: number, pharmacyId: number, formatMinute: LocalMinuteFormatter): Schedule | null {
   if (!positiveId(workerId) || !positiveId(pharmacyId) || !result || typeof result !== "object") return null;
-  const { worker_id, shifts } = result as PublishedRoster;
-  if (worker_id !== workerId || !Array.isArray(shifts)) return null;
+  const { worker_id, shifts, total_shifts } = result as PublishedRoster;
+  if (worker_id !== workerId || !Array.isArray(shifts) || total_shifts !== shifts.length) return null;
   const rows: ScheduleRow[] = [];
   const seen = new Set<string>();
   let incomplete = false;
