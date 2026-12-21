@@ -1,0 +1,8 @@
+# Web and Expo owner direction · 13 December 2026
+
+Preserve and enrich the existing visual identity. Use familiar pharmacy language, meaningful illustrations, purposeful gradients and motion that communicates an event or state. Respect reduced motion, contrast and larger text. Simplifying words is no reason to strip the visuals. For a symbol replacement, preserve the rest of the composition. This direction supersedes earlier blanket guidance to flatten gradients.
+
+- Keep the Worker Home hero's gradient, linework, dots, shadow and dimensions. Use a white Ben Casey tunic for pharmacists and a pharmacy counter with medicine bottles for other staff. Shift Centre uses the shared Rx work bag and clock. Keep attendance, posting and roster actions distinct.
+- Keep contextual gradients on the Expo action cards. Tell people what they can do. Leave implementation, navigation mechanics and backend explanations out of the interface. Retain useful context such as the basis for matching, pharmacy time, payment status and who availability is for.
+- Show Next shift for actual current or upcoming confirmed work or published assignments. Show My week only for work in its pharmacy-local window. Keep booking and roster access available. Loading, incomplete information and failure require their own handling and recovery. Never infer a confirmed booking from an application, draft or pending payment.
+- Show available matches. For a successful empty recommendation list use “No matching shifts right now.” Keep browsing available. Never turn a failed or missing read into an empty result. Verify both worker roles and the relevant scope before accepting changes.

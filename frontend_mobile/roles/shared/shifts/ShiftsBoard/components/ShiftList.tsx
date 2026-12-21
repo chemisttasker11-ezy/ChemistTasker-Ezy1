@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 // ShiftList - the board's shift cards. ShiftSummary is the card body (rate first, every date with its time and
 // rate); this file adds the worker's state, the slot picker and the actions, with the web board's rules.
 
@@ -23,7 +24,6 @@ import { PharmacyContextDetails } from '../../PharmacyContextDetails';
 import { ShiftSummary, slotRateText } from '../../ShiftSummary';
 import { ReportButton } from '../../../skills/ReportButton';
 import { ShiftSlot } from '../types';
-import { formatDateLong, formatTime } from '../utils/date';
 import { getSlotRate } from '../utils/rates';
 import {
     getEmploymentLabel,
@@ -318,12 +318,12 @@ const ShiftList: React.FC<ShiftListProps> = ({
                                                 const checked = isSelected || (!isOffersMode && (isSlotApplied || isCountered));
                                                 const checkDisabled = slotActionsDisabled || (!isOffersMode && (isSlotRejected || isSlotApplied || isCountered));
                                                 const rate = slotRateText(getSlotRate(slot, shift, userRatePreference), shift, showPublishedRates);
-                                                const when = `${formatDateLong(slot.date)}, ${formatTime(slot.startTime)} to ${formatTime(slot.endTime)}`;
+                                                const when = `${formatSlotDate(slot.date)}, ${formatSlotHours(slot)}`;
                                                 const slotText = (
                                                     <View style={styles.slotText}>
-                                                        <Text style={styles.slotDate}>{formatDateLong(slot.date)}</Text>
+                                                        <Text style={styles.slotDate}>{formatSlotDate(slot.date)}</Text>
                                                         <Text style={styles.slotTime}>
-                                                            {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
+                                                            {formatSlotHours(slot)}
                                                             {rate ? `  ·  ${rate}` : ''}
                                                         </Text>
                                                     </View>

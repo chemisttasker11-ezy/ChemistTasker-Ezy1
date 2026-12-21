@@ -1,9 +1,10 @@
+import { formatSlotHours } from '@chemisttasker/shared-core';
 import React, { useState } from "react";
 import { Box, ButtonBase, Chip, CircularProgress, Paper, Stack, Typography } from "@mui/material";
 import { ArrowRight, CalendarDays, Heart, Pill } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import RecentActivityDialog from "./RecentActivityDialog";
-import { formatShiftDate, formatShiftTimeRange } from "../../utils/shiftDisplay";
+import { formatShiftDate } from "../../utils/shiftDisplay";
 import ActivityList from "../ui/ActivityList";
 import BrandBanner from "../ui/BrandBanner";
 import IconTile, { type Tone } from "../ui/IconTile";
@@ -101,7 +102,7 @@ function ShiftRow({ shift, onOpen, trailing }: { shift: DashboardShiftPreview; o
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography noWrap sx={{ color: "var(--ct-text-primary)", fontWeight: 600, fontSize: 14 }}>{shift.pharmacy_name || "Pharmacy shift"}</Typography>
         <Typography noWrap sx={{ color: "var(--ct-text-muted)", fontSize: 12.5 }}>
-          {[formatShiftDate(shift.date), formatShiftTimeRange(shift.start_time, shift.end_time), shift.suburb].filter(Boolean).join(" · ")}
+          {[formatShiftDate(shift.date), shift.start_time && shift.end_time ? formatSlotHours({ startTime: shift.start_time, endTime: shift.end_time }) : null, shift.suburb].filter(Boolean).join(" · ")}
         </Typography>
         {shift.reason && <Typography noWrap sx={{ color: "var(--ct-tone-cyan-fg)", fontWeight: 600, fontSize: 12, mt: 0.25 }}>{shift.reason}</Typography>}
       </Box>

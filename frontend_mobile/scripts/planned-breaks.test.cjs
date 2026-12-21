@@ -45,7 +45,7 @@ function base() {
   const attendance = load('../shared-core/src/domains/attendance/api.ts', {
     '../../constants/endpoints': endpoints, '../../transport/operational': operational,
   }).attendance;
-  const core = { ...roster, attendance, ...load('../shared-core/src/utils/asyncScope.ts', {}),
+  const core = { ...roster, attendance, ...load('../shared-core/src/utils/slotDisplay.ts', {}), ...load('../shared-core/src/utils/asyncScope.ts', {}),
     getApiConfig: () => ({ baseURL: 'https://synthetic.invalid', getSessionGeneration: transport.getSessionGeneration }),
     fetchRosterOwnerMembersService: async () => [], isRosterMemberEligibleForRole: () => true,
     canManageKioskDevices: () => false, formatAttendanceMinutes: value => String(value) };

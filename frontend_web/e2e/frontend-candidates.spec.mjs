@@ -300,7 +300,7 @@ for (const [board, workspace, visibility] of [['public', 'platform', 'PLATFORM']
     await expect.poll(() => actions.map(a => [a.id, a.action])).toEqual([[92, 'accept'], [93, 'decline']]);
     await offers.getByRole('button', { name: /Accept offer for .*14 Jan 2030/ }).click();
     const terms = page.getByRole('dialog');
-    await expect(terms.getByText(/2030-01-14/)).toBeVisible();
+    await expect(terms.getByText(/Mon, 14 Jan 2030/)).toBeVisible();
     await terms.getByRole('checkbox', { name: /I have reviewed and accept the shift engagement terms/ }).check();
     drift = true;
     await terms.getByRole('button', { name: 'Accept & confirm shift', exact: true }).click();
@@ -314,7 +314,7 @@ for (const [board, workspace, visibility] of [['public', 'platform', 'PLATFORM']
 
     drift = false;
     await offers.getByRole('button', { name: /Accept offer for .*14 Jan 2030/ }).click();
-    await expect(terms.getByText(/2030-01-14/)).toBeVisible();
+    await expect(terms.getByText(/Mon, 14 Jan 2030/)).toBeVisible();
     await terms.getByRole('checkbox', { name: /I have reviewed and accept the shift engagement terms/ }).check();
     await terms.getByRole('button', { name: 'Accept & confirm shift', exact: true }).click();
     await expect.poll(() => actions.map(a => [a.id, a.action])).toEqual([[92, 'accept'], [93, 'decline'], [91, 'accept']]);

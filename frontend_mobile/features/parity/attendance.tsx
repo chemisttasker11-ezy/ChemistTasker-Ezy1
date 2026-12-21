@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Text } from 'react-native-paper';
@@ -460,7 +461,7 @@ function CoverTerms() {
       const terms=cover.engagement_terms_preview;
       const first=terms.occurrences[0];
       const accepted=Boolean(cover.engagement_terms_accepted_at);
-      const when=first?` · ${first.date} ${first.start_time.slice(0,5)}–${first.end_time.slice(0,5)}`:'';
+      const when=first?` · ${formatSlotLabel({ date: first.date, startTime: first.start_time, endTime: first.end_time })}`:'';
       return <View key={cover.assignment_id} style={scannerStyles.coverRow}>
         <DataRow title={cover.pharmacy_name} subtitle={`${coverInfo(cover.cover_type).label}${when}${accepted?' · Terms accepted':''}`}/>
         {!accepted&&terms.payment_profile_incomplete?<>

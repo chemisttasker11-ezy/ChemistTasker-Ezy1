@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours, formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -54,6 +55,7 @@ import {
   startsIn,
   type WorkerShift,
   workerStep,
+  workerWeek,
   workerMatchSurface,
   type WorkerStepKey,
 } from './workerHomeLogic';
@@ -76,7 +78,7 @@ type HomeData = {
   rosterTimingUnavailable: boolean;
   /** Booked and rostered shifts that have not ended; null when neither source loaded. */
   shifts: WorkerShift[] | null;
-  /** Internal workspace: this week's roster, null when it failed. */
+  /** Confirmed bookings on platform, published assignments in the selected pharmacy. */
   week: WorkerShift[] | null;
   awaiting: AwaitingOffer[] | null;
   progress: number | null;
@@ -88,13 +90,6 @@ const valueOf = <T,>(result: PromiseSettledResult<T>): T | null => (result.statu
 const asList = <T,>(value: unknown): T[] =>
   Array.isArray(value) ? value : Array.isArray((value as any)?.results) ? (value as any).results : [];
 const ROWS = 4;
-
-/** A dashboard shift's start, from its ISO datetime or its date. */
-function previewStart(shift: { date?: string; start_datetime?: string; startDatetime?: string }): Date | null {
-  const iso = shift.start_datetime || shift.startDatetime;
-  const parsed = iso ? new Date(iso) : null;
-  return parsed && !Number.isNaN(parsed.getTime()) ? parsed : slotStart(shift.date);
-}
 
 /** Latest timesheet period per pharmacy: the hours a worker is building up right now. */
 function currentHours(rows: HoursRow[]): HoursRow[] {
@@ -172,7 +167,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       bookedTimingUnavailable: bookedOverview?.timingUnavailable === true,
       rosterTimingUnavailable: rosterOverview?.timingUnavailable === true,
       shifts: merged,
-      week: internal ? rosterList : null,
+      week: internal ? rosterList : bookedList && workerWeek(bookedList, at, formatPharmacyWallMinute),
       awaiting: awaiting.status === 'fulfilled' ? (awaiting.value as AwaitingOffer[]) : null,
       progress: (valueOf(onboarding) as any)?.progress_percent ?? null,
       requests: internal && shiftRequests.status === 'fulfilled' && leave.status === 'fulfilled'
@@ -244,26 +239,29 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       ? { label: 'Directions', icon: <Navigation />, onPress: () => openMap(next.address) }
       : undefined;
     const when = (shift: WorkerShift) =>
-      `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime).replace('-', '–')} (pharmacy time)`;
+      `${bookedDayLabel(shift.date).replace(',', '')}, ${formatSlotHours(shift)} (pharmacy time)`;
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
         key: 'retry',
-        title: clock == null ? 'Clock-in status unavailable' : 'Your next step is unavailable',
-        body: clock == null ? 'Check whether you’re clocked in.' : 'You can still use the sections that loaded.',
+        title: clock == null ? 'Clock-in status unavailable' : 'Next step unavailable',
+        body: clock == null ? 'Refresh to check your clock-in status.' : '',
         action: 'Refresh Home',
         icon: <Clock />,
         onPress: refresh,
       }),
-      clockedIn: () => ({
-        key: 'clockedIn',
-        title: clock?.is_on_break ? 'You are on a break' : `You are clocked in${clock?.pharmacy_name ? ` at ${clock.pharmacy_name}` : ''}`,
-        body: clock?.started_at && !Number.isNaN(new Date(clock.started_at).getTime())
-          ? `Since ${formatTime(new Date(clock.started_at).toTimeString())}. Clock out here when you finish.`
-          : 'Clock out here when you finish.',
-        action: clock?.is_on_break ? 'Open clock' : 'Clock out',
-        icon: <Timer />,
-        onPress: () => go('/attendance/clock'),
-      }),
+      clockedIn: () => {
+        const startedAt = clock?.started_at ? new Date(clock.started_at) : null;
+        const clockTime = startedAt && !Number.isNaN(startedAt.getTime()) ? formatTime(startedAt.toTimeString()) : null;
+        const where = clock?.pharmacy_name ? ` at ${clock.pharmacy_name}` : '';
+        return {
+          key: 'clockedIn',
+          title: clock?.is_on_break ? `On break${where}` : `Clocked in${where}`,
+          body: clockTime ? `Clocked in at ${clockTime}` : '',
+          action: clock?.is_on_break ? 'Open clock' : 'Clock out',
+          icon: <Timer />,
+          onPress: () => go('/attendance/clock'),
+        };
+      },
       soon: () => ({
         key: 'soon',
         title: next && isRunning(next, now) ? `On now at ${next.pharmacyName}` : `${startsIn(next!.start, now)} at ${next!.pharmacyName}`,
@@ -277,12 +275,13 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
         const offer = offers[0];
         const pharmacy = offer?.shiftDetail?.pharmacyName || offer?.shiftDetail?.pharmacyDetail?.name;
         const start = slotStart(offer?.offeredSlotDate ?? offer?.slotDetail?.date, offer?.offeredStartTime ?? offer?.slotDetail?.startTime);
+        const details = [pharmacy, start ? formatDay(start, now) : null].filter(Boolean).join(' · ');
         return {
           key: 'payment',
-          title: offers.length > 1 ? `${offers.length} shifts reserved for you` : 'Reserved, waiting for payment',
+          title: offers.length > 1 ? `${offers.length} shifts awaiting payment` : 'Shift awaiting payment',
           body: offers.length > 1
-            ? 'Each booking is confirmed once the pharmacy pays and the payment is verified.'
-            : `${pharmacy || 'The pharmacy'}${start ? ` for ${formatDay(start, now)}` : ''}. Your booking is confirmed once their payment is verified.`,
+            ? 'Not confirmed until pharmacy payments are verified.'
+            : `${details ? `${details}. ` : ''}Not confirmed until payment is verified.`,
           action: 'View shifts',
           icon: <Hourglass />,
           onPress: () => go(`/${persona}/shifts`),
@@ -290,8 +289,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       },
       profile: () => ({
         key: 'profile',
-        title: 'Finish your profile',
-        body: `Your profile is ${data.progress}% complete. Add details to help pharmacies get to know you.`,
+        title: 'Complete your profile',
+        body: `${data.progress}% complete.`,
         action: 'Finish profile',
         icon: <UserRound />,
         onPress: () => go(`/${persona}/profile`),
@@ -307,8 +306,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       }),
       publish: () => ({
         key: 'publish',
-        title: 'Let pharmacies know you are free',
-        body: 'Publish your availability and pharmacies on ChemistTasker can offer you shifts.',
+        title: 'Looking for more shifts?',
+        body: 'Let pharmacies know when you’re available.',
         action: 'Publish availability',
         icon: <CalendarPlus />,
         onPress: () => go(`/${persona}/publish-availability`),
@@ -316,7 +315,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       availability: () => ({
         key: 'availability',
         title: 'When can you work?',
-        body: 'Set your available days and times so your manager can roster you.',
+        body: 'Let your manager know when you can work.',
         action: 'Set availability',
         icon: <CalendarCheck />,
         onPress: () => go(`/${persona}/availability`),
@@ -347,20 +346,20 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
         <NextStepCard step={null} loading={loading} />
       )}
       {data?.bookedTimingUnavailable ? (
-        <BlockNote text="You're still booked. We can't verify the pharmacy time for some confirmed dates here."
+        <BlockNote text="Confirmed, but pharmacy time could not be verified here."
           action="View confirmed shifts" onAction={() => go(`/${persona}/shifts?section=confirmed`)} />
       ) : null}
+      <ThisWeek data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} platform={platform} />
       {platform ? (
         <>
-          <ShiftsForYou data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} />
+          <ShiftsForYou data={data} loading={loading} persona={persona} go={go} onRetry={refresh} />
           <Money data={data} loading={loading} persona={persona} go={go} onRetry={refresh} />
         </>
       ) : (
         <>
-          <ThisWeek data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} />
           <Requests data={data} loading={loading} now={now} go={go} persona={persona} onRetry={refresh} />
           <Hours data={data} loading={loading} go={go} onRetry={refresh} />
-          <ShiftsForYou data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} community />
+          <ShiftsForYou data={data} loading={loading} persona={persona} go={go} onRetry={refresh} community />
         </>
       )}
     </HomeScroll>
@@ -376,7 +375,7 @@ function HomeRecovery({ title, body, refreshing, onRefresh }: {
 }) {
   return (
     <SectionCard title={title}>
-      <Text style={styles.recoveryCopy}>{body}</Text>
+      {body ? <Text style={styles.recoveryCopy}>{body}</Text> : null}
       <HomeButton label="Refresh Home" variant="outlined" busy={refreshing}
         busyLabel="Refreshing Home…" onPress={onRefresh} style={styles.recoveryAction} />
     </SectionCard>
@@ -385,16 +384,22 @@ function HomeRecovery({ title, body, refreshing, onRefresh }: {
 
 type BlockProps = { data: HomeData | null; loading: boolean; go: (route: string) => void; onRetry: () => void };
 
-function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
+function ThisWeek({ data, loading, now, persona, go, onRetry, platform }: BlockProps & { now: Date; persona: string; platform: boolean }) {
   const week = data?.week;
+  const openSchedule = () => go(platform ? `/${persona}/shifts?section=confirmed` : `/${persona}/roster`);
+  const link = <ViewAllLink onPress={openSchedule}>{platform ? 'Confirmed shifts' : 'My roster'}</ViewAllLink>;
+  if (platform && !week?.length) {
+    if (loading || data?.bookedTimingUnavailable) return null;
+    if (!week) return <BlockNote text="Confirmed shifts couldn’t load." action="Try again" onAction={onRetry} />;
+    return link;
+  }
+  if (!loading && week?.length === 0 && !data?.rosterTimingUnavailable) return link;
   return (
-    <SectionCard title="This week" icon={<CalendarDays />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go(`/${persona}/roster`)}>My roster</ViewAllLink>}>
+    <SectionCard title="My week" icon={<CalendarDays />} flush wrapHeaderAction action={link}>
       {loading ? (
         <BlockLoading rows={3} />
       ) : week == null ? (
         <BlockNote text="Your roster could not load." action="Try again" onAction={onRetry} />
-      ) : week.length === 0 && !data?.rosterTimingUnavailable ? (
-        <BlockNote text="Nothing rostered in the next 7 days." action="Set availability" onAction={() => go(`/${persona}/availability`)} />
       ) : (
         <Rows>
           {data?.rosterTimingUnavailable ? (
@@ -407,13 +412,13 @@ function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { n
               icon={<CalendarDays />}
               tone={isRunning(shift, now) ? 'cyan' : 'violet'}
               label={shift.pharmacyName}
-              detail={[roleWord(shift.role), `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime)} (pharmacy time)`].filter(Boolean).join(', ')}
+              detail={[roleWord(shift.role), `${bookedDayLabel(shift.date).replace(',', '')}, ${formatSlotHours(shift)} (pharmacy time)`].filter(Boolean).join(', ')}
               pill={isRunning(shift, now) ? { label: 'On now', tone: 'green' } : undefined}
-              onPress={() => go(`/${persona}/roster`)}
+              onPress={() => platform ? go(`/${persona}/shifts/${shift.shiftId}`) : openSchedule()}
             />
           ))}
           {week.length > ROWS ? (
-            <BlockNote text={`${plural(week.length - ROWS, 'more shift')} this week.`} action="See my roster" onAction={() => go(`/${persona}/roster`)} />
+            <BlockNote text={`${plural(week.length - ROWS, 'more shift')} this week.`} action={platform ? 'View confirmed shifts' : 'See my roster'} onAction={openSchedule} />
           ) : null}
         </Rows>
       )}
@@ -430,7 +435,7 @@ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { n
       ) : requests == null ? (
         <BlockNote text="Your requests could not load." action="Try again" onAction={onRetry} />
       ) : requests.length === 0 ? (
-        <BlockNote text="No shift or leave requests. Need time off?" action="Request leave" onAction={() => go('/my-leave')} />
+        <BlockNote text="No shift or leave requests." action="Request leave" onAction={() => go('/my-leave')} />
       ) : (
         <Rows>
           {requests.slice(0, ROWS).map((row) => {
@@ -441,7 +446,7 @@ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { n
                 icon={row.kind === 'leave' ? <CalendarCheck /> : <CalendarPlus />}
                 tone={row.kind === 'leave' ? 'blue' : 'violet'}
                 label={row.title}
-                detail={[start ? `${row.dateLabel}${formatDay(start, now)} ${timeRange(row.startTime, row.endTime)}`.trim() : null, row.pharmacyName || (row.kind === 'leave' ? 'Pharmacy not supplied' : null)].filter(Boolean).join(', ') || undefined}
+                detail={[start ? `${row.dateLabel}${formatDay(start, now)} ${row.startTime && row.endTime ? formatSlotHours(row) : timeRange(row.startTime, row.endTime)}`.trim() : null, row.pharmacyName || (row.kind === 'leave' ? 'Pharmacy not supplied' : null)].filter(Boolean).join(', ') || undefined}
                 pill={{ label: row.status, tone: statusToneFor(row.status) }}
                 onPress={() => go(row.kind === 'leave' ? '/my-leave' : `/${persona}/roster`)}
               />
@@ -462,7 +467,7 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
       ) : hours == null ? (
         <BlockNote text="Your hours could not load." action="Try again" onAction={onRetry} />
       ) : hours.length === 0 ? (
-        <BlockNote text="No hours recorded yet. They appear here once your pharmacy opens a timesheet." action="My attendance" onAction={() => go('/attendance')} />
+        <BlockNote text="No hours recorded yet." action="My attendance" onAction={() => go('/attendance')} />
       ) : (
         <Rows>
           {hours.map((row) => (
@@ -482,34 +487,37 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
   );
 }
 
-function ShiftsForYou({ data, loading, now, persona, go, onRetry, community = false }: BlockProps & { now: Date; persona: string; community?: boolean }) {
+function ShiftsForYou({ data, loading, persona, go, onRetry, community = false }: BlockProps & { persona: string; community?: boolean }) {
   // The compatibility fallback is public discovery, not a recommendation for the active workspace.
   const { title, shifts, browseLabel, route } = workerMatchSurface(persona, community, data?.dashboard);
   const browse = () => go(route);
   const hasRecommendations = Array.isArray(shifts) && shifts.length > 0;
   return (
-    <SectionCard title={title} icon={<DestinationSpot name="shift-center" size={20} />} flush wrapHeaderAction
+    <SectionCard title={title} subtitle={community ? 'Shifts from your pharmacy that fit your availability.' : 'Shifts that fit your availability and travel preferences.'}
+      icon={<DestinationSpot name="find-work" size={20} />} flush wrapHeaderAction
       action={hasRecommendations ? <ViewAllLink onPress={browse}>{browseLabel}</ViewAllLink> : undefined}>
       {loading ? (
         <BlockLoading rows={3} />
       ) : !Array.isArray(shifts) ? (
         <Rows>
           <BlockNote text="Recommendations could not load." action="Try again" onAction={onRetry} />
-          <BlockNote text="You can still see eligible openings on the shift board." action={browseLabel} onAction={browse} />
+          <BlockNote text="Check the shift board for openings." action={browseLabel} onAction={browse} />
         </Rows>
       ) : shifts.length === 0 ? (
-        <BlockNote text={community ? 'No community shifts currently match your availability.' : 'No recommended shifts right now.'} action={browseLabel} onAction={browse} />
+        <BlockNote text="No matching shifts right now." action={browseLabel} onAction={browse} />
       ) : (
         <Rows>
           {shifts.slice(0, ROWS).map((shift) => {
-            const start = previewStart(shift);
+            const when = shift.date && shift.start_time && shift.end_time
+              ? formatSlotLabel({ date: shift.date, startTime: shift.start_time, endTime: shift.end_time })
+              : formatSlotDate(shift.date);
             return (
               <ItemRow
                 key={shift.id}
                 icon={<Store />}
                 tone="blue"
                 label={getShiftPharmacyName(shift)}
-                detail={[start ? `${formatDay(start, now)}${shift.start_datetime || shift.startDatetime ? `, ${formatTime(start.toTimeString())}` : ''}` : null, shift.reason, shift.status ? roleWord(shift.status) : null].filter(Boolean).join(', ') || undefined}
+                detail={[when, shift.reason, shift.status ? roleWord(shift.status) : null].filter(Boolean).join(', ') || undefined}
                 onPress={() => go(`/${persona}/shifts/${shift.id}`)}
               />
             );

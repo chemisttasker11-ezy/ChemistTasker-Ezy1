@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 import { showPublishedShiftRates } from '@chemisttasker/shared-core';
 import React from 'react';
 import SkillIcon, { skillLabel } from '@/public/skill-icon';
@@ -36,7 +37,7 @@ import {
 import dayjs from 'dayjs';
 import { Shift, ShiftCounterOfferPayload } from '@chemisttasker/shared-core';
 import { CounterOfferTrack, RatePreference, ShiftSlot, SlotFilterMode } from '../types';
-import { formatDateLong, formatDateShort, formatTime } from '../utils/date';
+import { formatDateShort } from '../utils/date';
 import { getRateSummary, getSlotRate } from '../utils/rates';
 import { ReportButton } from '@chemisttasker/shared-ui/ReportButton';
 import {
@@ -260,7 +261,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
           return isFullOrPartTime ? getEmploymentLabel(shift) : 'Time not set';
         }
         if (uniformSlotTimes && firstSlot?.startTime && firstSlot?.endTime) {
-          return `${formatTime(firstSlot.startTime)} - ${formatTime(firstSlot.endTime)}`;
+          return formatSlotHours(firstSlot);
         }
         // Non-uniform times:
         // - If flexible: show tag only (no time text)
@@ -615,10 +616,10 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                                     )}
                                     <Box sx={{ minWidth: 0 }}>
                                       <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
-                                        {formatDateLong(slot.date)}
+                                        {formatSlotDate(slot.date)}
                                       </Typography>
                                       <Typography variant="caption" color="text.secondary">
-                                        {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
+                                        {formatSlotHours(slot)}
                                       </Typography>
                                     </Box>
                                   </Stack>

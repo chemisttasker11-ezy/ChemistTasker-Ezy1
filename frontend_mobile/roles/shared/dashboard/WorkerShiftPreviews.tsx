@@ -8,6 +8,8 @@ export type DashboardWorkerShift = {
   id: number;
   pharmacy_name?: string;
   date?: string;
+  start_time?: string | null;
+  end_time?: string | null;
   startDatetime?: string;
   start_datetime?: string;
   status?: string;

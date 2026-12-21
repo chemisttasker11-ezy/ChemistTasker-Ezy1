@@ -103,12 +103,12 @@ const transport=async (input,init={})=>{
     }
     if(root){
       const query=Object.fromEntries(url.searchParams);
-      if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
+      if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[],recommended_shifts:[]});
       if(path==='/api/v1/'+persona+'/onboarding/me/'&&!search)return json(200,{progress_percent:100});
       if(path==='/api/v1/attendance/worker/status/'&&!search)return json(200,{has_active_session:false});
-      if(path==='/api/v1/roster-worker/'&&query.pharmacy==='101'&&query.page==='1'&&/^\d{4}-\d{2}-\d{2}$/.test(query.start_date)&&/^\d{4}-\d{2}-\d{2}$/.test(query.end_date)&&Object.keys(query).length===4){
+      if(path==='/api/v1/attendance/roster/worker/'&&/^\d{4}-\d{2}-\d{2}$/.test(query.start_date)&&/^\d{4}-\d{2}-\d{2}$/.test(query.end_date)&&Object.keys(query).length===2){
         if(persona==='otherstaff'&&!workforceRecovered)return json(503,{detail:'Private fixture roster diagnostic'});
-        return json(200,{results:[],next:null});
+        return json(200,{worker_id:user.id,total_shifts:0,shifts:[]});
       }
       if((path==='/api/v1/my-confirmed-shifts/'&&search==='?page=1')||
         (path==='/api/v1/shift-offers/'&&query.status==='ACCEPTED_AWAITING_PAYMENT'&&Object.keys(query).every(key=>key==='status'||(key==='page'&&query.page==='1')))||

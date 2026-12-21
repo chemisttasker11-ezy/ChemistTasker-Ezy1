@@ -356,6 +356,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   overviewReact.useSyncExternalStore = (_subscribe, read) => read();
   overviewReact.default = overviewReact;
   const overview = execute('../sidebar/OverviewPageStaff.tsx', {
+    '../../../components/ui/DestinationSpot': 'DestinationSpot',
     react: overviewReact, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'lucide-react': new Proxy({}, { get: (_obj, symbol) => String(symbol) }),
     '@mui/material': { Alert: 'Alert', Box: 'Box', Grid: 'Grid', Skeleton: 'Skeleton' },

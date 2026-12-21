@@ -122,10 +122,11 @@ function AdminLayoutInner() {
           match: ['[pharmacyId]/post-shift'],
           accessibilityLabel: 'Post a shift',
           onPress: () => navigateAdmin('/admin/post-shift'),
+          sharedToolHref: adminPath('/admin/post-shift'),
         },
         { name: 'chat', label: 'Chat', icon: MessageSquare, match: ['messages/'], accessibilityLabel: 'Chat tab' },
       ].filter(Boolean) as ShellTab[],
-    [canManageRoster, navigateAdmin]
+    [adminPath, canManageRoster, navigateAdmin]
   );
 
   // Explicit rows, not the shared tools group: those read the role workspace and worker roles, not this admin pharmacy.

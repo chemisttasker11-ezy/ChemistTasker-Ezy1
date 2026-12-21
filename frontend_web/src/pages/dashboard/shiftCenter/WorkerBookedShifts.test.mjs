@@ -43,7 +43,7 @@ const shift = extra => ({
 async function mount(payload, mode = 'confirmed') {
   const hooks = createHookScheduler();
   let reads = 0;
-  const core = {
+  const core = { ...load(coreRoot + 'utils/slotDisplay.ts'),
     fetchMyConfirmedShifts: async () => { reads++; return payload.map(mapShift); },
     bookedShiftRateLabel: () => 'Fixed', hasVisibleBookedShiftBonus: () => false,
     fetchRatingsSummaryService: async () => null, fetchRatingsPageService: async () => ({ results: [], count: 0 }),
@@ -96,16 +96,16 @@ test('Confirmed uses frozen civil dates and clocks, joins changes by exact slot 
   assert.ok(hasText(tree, 'Tue, 15 Dec 2026'));
   assert.ok(hasText(tree, '22 Dec 2026'));
   assert.ok(!hasText(tree, '1 Dec 2026'));
-  assert.ok(!hasText(tree, '08:00 – 13:00'));
-  assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === '09:30 – 17:45').length, 2, 'only the exactly matched date uses its booking change');
-  assert.ok(hasText(tree, '13:00 – 15:00'));
-  assert.ok(hasText(tree, '10:15–18:30 · 30 min break'));
+  assert.ok(!hasText(tree, '8:00 AM – 1:00 PM'));
+  assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === '9:30 AM – 5:45 PM').length, 2, 'only the exactly matched date uses its booking change');
+  assert.ok(hasText(tree, '1:00 PM – 3:00 PM'));
+  assert.ok(hasText(tree, '10:15 AM – 6:30 PM · 30 min break'));
   assert.ok(hasText(tree, 'Matching change'));
   assert.ok(!hasText(tree, 'Unbooked date'));
   assert.ok(!hasText(tree, 'Unbooked slot'));
-  assert.ok(hasText(tree, 'Pharmacy time zone: Australia/Sydney'));
+  assert.ok(hasText(tree, 'Sydney time'));
   assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === 'Pharmacy time zone unavailable').length, 2);
-  assert.ok(!hasText(tree, 'Pharmacy time zone: Australia/Brisbane'));
+  assert.ok(!hasText(tree, 'Brisbane time'));
   assert.ok(tree.some(row => row.type === 'BookingAgreements' && row.props.shiftId === 4));
   assert.ok(tree.some(row => row.type === 'BookingNotes' && row.props.readOnly));
   tree.find(row => row.type === 'RowAction' && readText(row) === 'Pharmacy details').props.onClick();
@@ -117,7 +117,7 @@ test('Confirmed supports an older server but never fills explicit empty occurren
   const legacy = await mount([shift({ booking_changes: [change('2026-12-15')] })]);
   assert.ok(hasText(legacy.tree, 'Confirmed · 1 date'));
   assert.ok(hasText(legacy.tree, '1 Dec 2026'));
-  assert.ok(hasText(legacy.tree, '08:00 – 13:00'));
+  assert.ok(hasText(legacy.tree, '8:00 AM – 1:00 PM'));
   assert.ok(hasText(legacy.tree, 'Tue, 15 Dec 2026'));
   assert.ok(!hasText(legacy.tree, 'Pharmacy time zone unavailable'));
 
@@ -130,7 +130,7 @@ test('Confirmed supports an older server but never fills explicit empty occurren
 
 test('booked change displays its authoritative zone, including explicit unknown, without repeating the occurrence label', async () => {
   for (const [zone, label] of [
-    ['Australia/Sydney', 'Pharmacy time zone: Australia/Sydney'],
+    ['Australia/Sydney', 'Sydney time'],
     [null, 'Pharmacy time zone unavailable'],
   ]) {
     const { tree } = await mount([shift({
@@ -138,7 +138,7 @@ test('booked change displays its authoritative zone, including explicit unknown,
       booking_changes: [change('2026-12-15', { display_timezone: zone })],
     })]);
     assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === label).length, 1);
-    assert.ok(!hasText(tree, 'Pharmacy time zone: Australia/Perth'));
+    assert.ok(!hasText(tree, 'Perth time'));
   }
 });
 
@@ -149,7 +149,7 @@ test('terminal History keeps its previous slots and actions, regardless of worke
   })], 'history');
   assert.ok(hasText(tree, 'Worked · 1 date'));
   assert.ok(hasText(tree, '1 Dec 2026'));
-  assert.ok(hasText(tree, '08:00 – 13:00'));
+  assert.ok(hasText(tree, '8:00 AM – 1:00 PM'));
   assert.ok(hasText(tree, 'Invoice'));
   assert.ok(!hasText(tree, '8 Dec 2026'));
   assert.ok(!hasText(tree, 'Tue, 15 Dec 2026'));

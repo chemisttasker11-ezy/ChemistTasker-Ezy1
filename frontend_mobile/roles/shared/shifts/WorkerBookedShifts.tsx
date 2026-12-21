@@ -1,3 +1,4 @@
+import { pharmacyZoneLabel, formatSlotHours, formatSlotClock } from '@chemisttasker/shared-core';
 import CancellationLink from '@/features/cancellations/CancellationLink';
 // The worker's booked shifts (Shift Centre Confirmed and History), the native twin of web WorkerBookedShifts: one card
 // per shift with the pharmacy, role, rate, address and dates, the actions that fit the moment, and a shared pharmacy
@@ -51,7 +52,7 @@ const dateBits = (raw?: string | null) => {
     date: parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
   };
 };
-export const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : '--');
+export const clock = (raw?: string | null) => formatSlotClock(raw) || '--';
 export const humanize = (value?: string | null) =>
   String(value || '').toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 
@@ -134,10 +135,10 @@ export function WorkerBookedShiftCard({
                 change={change} side="worker" /> : <>
                 <Text style={styles.slotDay}>{bits.day}</Text>
                 <Text style={styles.slotDate}>{bits.date}</Text>
-                <Text style={styles.muted}>{clock(occurrence.startTime)} – {clock(occurrence.endTime)}</Text>
+                <Text style={styles.muted}>{formatSlotHours(occurrence)}</Text>
               </>}
               {zone !== undefined ? <Text style={styles.muted}>
-                {zone === null ? unavailablePharmacyTimezone : `Pharmacy time zone: ${zone}`}
+                {zone === null ? unavailablePharmacyTimezone : `${pharmacyZoneLabel(zone)} time`}
               </Text> : null}
             </View>
           );
@@ -149,7 +150,7 @@ export function WorkerBookedShiftCard({
             <View key={slot.id} style={styles.slot}>
               <Text style={styles.slotDay}>{bits.day}</Text>
               <Text style={styles.slotDate}>{bits.date}</Text>
-              <Text style={styles.muted}>{clock(slot.startTime)} – {clock(slot.endTime)}</Text>
+              <Text style={styles.muted}>{formatSlotHours(slot)}</Text>
             </View>
           );
         })}

@@ -8,6 +8,10 @@ const vm = require('node:vm');
 const localTypescript = path.resolve(__dirname, fs.existsSync(path.resolve(__dirname, '../node_modules/typescript')) ? '../node_modules/typescript' : '../frontend_mobile/node_modules/typescript');
 const assemblyTypescript = path.resolve(__dirname, '../node_modules/typescript');
 const ts = require(fs.existsSync(localTypescript) ? localTypescript : assemblyTypescript);
+const display = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
+  '../../shared-core/src/utils/slotDisplay.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: display });
 const timingExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
   '../../shared-core/src/domains/roster/workerRequestTiming.ts'), 'utf8'),
@@ -95,6 +99,11 @@ function createRosterHarness({
   initialSelectedPharmacyId = null,
   initialWorkspaceLoading = false,
   assignmentTiming = undefined,
+  emptyWeek = false,
+  released = false,
+  mixedHistory = false,
+  openShifts = [],
+  requests = [],
   createdTiming = undefined,
   pharmaciesList = [
     { id: 10, name: 'Pharmacy Alpha' },
@@ -116,6 +125,7 @@ function createRosterHarness({
 
   const mockAssignment = {
     id: 101,
+    coverReleasedAt: released ? '2026-11-01T12:00Z' : null,
     role: 'PHARMACIST',
     slotDate: '2026-11-02',
     startTime: '09:00',
@@ -123,7 +133,7 @@ function createRosterHarness({
     requestTiming: assignmentTiming,
   };
 
-  const workforceMock = {
+  const workforceMock = { ...display,
     fetchRosterWorkerPharmaciesService: async () => {
       pharmaciesCalls.push(Date.now());
       if (pendingPharmaciesDeferred) return pendingPharmaciesDeferred.promise;
@@ -132,10 +142,10 @@ function createRosterHarness({
     fetchRosterWorkerAssignments: async (params) => {
       rosterAssignmentCalls.push(params);
       if (failRosterRead) throw new Error('Synthetic roster outage');
-      return [mockAssignment];
+      return emptyWeek ? [] : mixedHistory ? [mockAssignment, { ...mockAssignment, id: 102, coverReleasedAt: "2026-11-01T12:00Z" }] : [mockAssignment];
     },
-    fetchCommunityShifts: async () => [],
-    fetchWorkerShiftRequestsService: async () => [],
+    fetchCommunityShifts: async () => openShifts,
+    fetchWorkerShiftRequestsService: async () => requests,
     createLeaveRequestService: async (body) => {
       writeCalls.push('leave:create');
       if (pendingSaveDeferred) return pendingSaveDeferred.promise;
@@ -671,7 +681,7 @@ test('my-roster: initial directory outage hides weekly zeroes and reloads eligib
   const failed = await settleRoster(env);
   const recovery = findContentState(failed, 'error');
   assert.equal(recovery.props.actionLabel, 'Reload pharmacies');
-  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
+  assert.equal(findContentState(failed, 'empty'), undefined);
   assert.equal(env.rosterAssignmentCalls.length, 0);
 
   env.setPendingPharmaciesDeferred(null);
@@ -680,7 +690,7 @@ test('my-roster: initial directory outage hides weekly zeroes and reloads eligib
   assert.equal(env.pharmaciesCalls.length, 2);
   assert.equal(env.rosterAssignmentCalls.length, 1);
   assert.equal(env.rosterAssignmentCalls[0].pharmacyId, 20);
-  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
+  assert.equal(findTreeNodes(loaded, node => node.type === 'DataRow' && node.props.status === 'Assigned').length, 1);
   assert.equal(env.coverCalls.length, 0);
 });
 
@@ -692,7 +702,7 @@ test('my-roster: same-week recovery keeps independent pharmacy tools and never s
   const failed = await settleRoster(env, scoped);
   const recovery = findContentState(failed, 'error');
   assert.equal(recovery.props.actionLabel, 'Reload this week');
-  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
+  assert.equal(findContentState(failed, 'empty'), undefined);
   assert.equal(findTreeNodes(failed, (n) => n.type === 'PublishedRosterNotice').length, 1);
   for (const name of ['PharmacyUnavailability', 'TeamCover']) {
     assert.equal(findTreeNodes(failed, (n) => n.type === name)[0].props.pharmacyId, 20);
@@ -704,7 +714,7 @@ test('my-roster: same-week recovery keeps independent pharmacy tools and never s
   assert.equal(env.pharmaciesCalls.length, 1);
   assert.equal(env.rosterAssignmentCalls.length, 2);
   assert.deepEqual(env.rosterAssignmentCalls[0], env.rosterAssignmentCalls[1]);
-  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
+  assert.equal(findTreeNodes(loaded, node => node.type === 'DataRow' && node.props.status === 'Assigned').length, 1);
   assert.equal(env.coverCalls.length, 0);
 });
 
@@ -729,7 +739,7 @@ for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTH
     const failed = await settleRoster(env, {}, Entry);
     const recovery = findContentState(failed, 'error');
     assert.equal(recovery.props.actionLabel, 'Reload this week');
-    assert.equal(findTreeNodes(failed, node => node.type === 'MetricGrid').length, 0);
+    assert.equal(findContentState(failed, 'empty'), undefined);
     assert.deepEqual(env.rosterAssignmentCalls.map(call => call.pharmacyId), [20]);
 
     env.setFailRosterRead(false);
@@ -737,7 +747,7 @@ for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTH
     const loaded = await settleRoster(env, {}, Entry);
     assert.equal(env.rosterAssignmentCalls.length, 2);
     assert.deepEqual(env.rosterAssignmentCalls[0], env.rosterAssignmentCalls[1]);
-    assert.ok(findTreeNodes(loaded, node => node.type === 'MetricGrid').length);
+    assert.equal(findTreeNodes(loaded, node => node.type === 'DataRow' && node.props.status === 'Assigned').length, 1);
     assert.deepEqual(env.writeCalls, []);
     env.harness.unmount();
 
@@ -752,3 +762,81 @@ for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTH
     unselected.harness.unmount();
   });
 }
+
+test('My roster shows one empty week and no placeholder sections', async () => {
+  const env = createRosterHarness({ emptyWeek: true, openShifts: [{ id: 4, slots: [] }] });
+  const screen = await settleRoster(env);
+  assert.equal(findContentState(screen, 'empty').props.title, 'No shifts assigned this week');
+  assert.equal(findTreeNodes(screen, n => ['MetricGrid', 'EmptyState', 'DataRow'].includes(n.type)).length, 0);
+  assert.equal(findTreeNodes(screen, n => n.type === 'TeamCover' && n.props.embedded).length, 1);
+  assert.deepEqual(env.writeCalls, []);
+});
+
+test('My roster keeps real offers and pending requests when no shifts are assigned', async () => {
+  const env = createRosterHarness({ emptyWeek: true,
+    openShifts: [{ id: 8, slots: [{ id: 9, date: '2026-12-07', startTime: '09:00', endTime: '17:00' }] }],
+    requests: [{ id: 3, status: 'PENDING' }, { id: 7, status: 'CANCELLED' }],
+  });
+  const screen = await settleRoster(env);
+  const rows = findTreeNodes(screen, n => n.type === 'DataRow');
+  const summary = findTreeNodes(screen, n => n.type === 'MetricGrid')[0].props.items;
+  assert.deepEqual(Array.from(summary, item => [item.label, item.value]), [['Open shifts', 1], ['My pending requests', 1]]);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(row => typeof row.props.onPress === 'function'));
+  assert.deepEqual(env.writeCalls, []);
+});
+
+test('the weekly summary counts active assignments only and retains released history', async () => {
+  for (const released of [true, false]) {
+    const screen = await settleRoster(createRosterHarness({ released }));
+    const grids = findTreeNodes(screen, n => n.type === 'MetricGrid');
+    assert.equal(grids.length, released ? 0 : 1);
+    if (!released) assert.deepEqual(Array.from(grids[0].props.items, item => [item.label, item.value]), [['Assigned', 1]]);
+    const row = findTreeNodes(screen, n => n.type === 'DataRow')[0];
+    assert.equal(row.props.status, released ? 'Released for cover' : 'Assigned');
+  }
+});
+
+test('released Expo assignments are read-only and separate from current work in the same week', async () => {
+  const screen = await settleRoster(createRosterHarness({ mixedHistory: true }));
+  const regions = findTreeNodes(screen, n => n.type === 'Section');
+  const current = regions.find(n => n.props.title === 'My shifts');
+  const history = regions.find(n => n.props.title === 'Shift history');
+  assert.deepEqual(Array.from(findTreeNodes(current, n => n.type === 'DataRow'), row => row.props.status), ['Assigned']);
+  assert.deepEqual(Array.from(findTreeNodes(history, n => n.type === 'DataRow'), row => row.props.status), ['Released for cover']);
+  assert.equal(findTreeNodes(history, n => n.type === 'ActionButtons').length, 0);
+});
+
+test('embedded Team cover opens for requests and can be collapsed independently without a write', async () => {
+  const { createHookScheduler, load, jsx } = require('./m4-notification-harness.cjs');
+  for (const active of [false, true]) {
+    const engine = createHookScheduler();
+    let reads = 0;
+    const scope = { activate() {}, dispose() {}, cancel() {}, begin: () => ({ isCurrent: () => true, run: fn => fn() }) };
+    const { TeamCoverPanel } = load('features/workforce/TeamCover.tsx', {
+      react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+      'react-native': { View: 'View', useWindowDimensions: () => ({ width: 320, fontScale: 1.6 }) },
+      'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'CardContent' }), Text: 'Text' },
+      '@react-native-community/netinfo': {}, '@/components/ui': { Button: 'KitButton' },
+      '@/context/AuthContext': {}, '@/features/parity/ParityUI': { Section: 'Section' },
+      '@chemisttasker/shared-core': { ...display, createAsyncScope: () => scope, teamCover: { list: async id => {
+        reads++;
+        return { pharmacy_id: id, pharmacy_name: 'River Pharmacy', requests: active ? [{
+          id: 2, requester_name: 'Alex', role: 'PHARMACIST', date: '2026-12-07',
+          start_time: '09:00', end_time: '17:00', timezone: 'Australia/Sydney', can_respond: true, candidates: [], invitations: [],
+        }] : [] };
+      } } },
+    });
+    const render = () => engine.settle(() => jsx(TeamCoverPanel, { pharmacyId: 11, embedded: true }));
+    const section = nodes => nodes.find(n => n.type === 'Section').props;
+    const first = section(await render());
+    assert.equal(first.action.props.accessibilityState.expanded, active);
+    assert.equal(first.title, active ? 'Team cover · 1' : 'Team cover');
+    if (active) assert.match(first.description, /manager approves/);
+    first.action.props.onPress();
+    const toggled = section(await render());
+    assert.equal(toggled.action.props.accessibilityState.expanded, !active);
+    assert.equal(toggled.description, undefined);
+    assert.equal(reads, 1);
+  }
+});
