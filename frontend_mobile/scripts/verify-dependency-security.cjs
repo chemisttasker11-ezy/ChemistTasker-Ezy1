@@ -17,6 +17,13 @@ function verifyInstalled() {
     assert.equal(actual, expected, `Missing or modified security patch: ${relative}`);
   }
   assert.equal(mobileRequire('@grpc/grpc-js/package.json').version, '1.13.6');
+  for (const folder of [...appSourceFolders.map(name => path.join(root, name)), path.resolve(root, '..', 'shared-core')]) {
+    assertSvgCssNotBundled(folder);
+  }
+  const svgDir = path.dirname(mobileRequire.resolve('react-native-svg/package.json'));
+  for (const entry of ['lib/module/index.js', 'lib/commonjs/index.js']) {
+    assert.doesNotMatch(readFileSync(path.join(svgDir, entry), 'utf8'), /\.\/css['"\/]/, `react-native-svg main entry now loads css: ${entry}`);
+  }
   // Metro 0.87 (root 0.87.2; Expo's bundler @expo/metro 58.1 ships metro 0.88.1, same Assets/imageSize code) reads image bytes with its own fingerprinted dimension parser.
   // SDK 56: @expo/xcpretty (Podfile.lock parser) is the js-yaml consumer; every locked copy stays on 4.3.2.
   const yamlRequire = createRequire(mobileRequire.resolve('@expo/xcpretty/package.json'));
@@ -176,6 +183,26 @@ function assertNoStaleCopies(dir = root) {
   assert.deepEqual(found, [], `Stale nested copies are installed:\n${found.join('\n')}`);
 }
 
+// domutils 3.2.2 (deep-nesting DoS advisories) is reached only through react-native-svg/css -> css-select 5.
+// The fixed domutils 4 is ESM-only and breaks css-select 5, and react-native-svg 15.16.2 (latest) still asks
+// for css-select 5. The app never imports the CSS entry, so domutils never ships. Keep it that way until
+// react-native-svg moves to a css-select that uses domutils 4.1+, then drop this guard and the accepted advisories.
+const svgCssImport = /['"](?:react-native-svg\/css|css-select|domutils)(?:\/[^'"]*)?['"]/;
+const appSourceFolders = ['app', 'components', 'config', 'constants', 'context', 'features', 'hooks', 'plugins', 'roles', 'utils'];
+function assertSvgCssNotBundled(dir = root) {
+  const found = [];
+  (function walk(folder) {
+    if (!existsSync(folder)) return;
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.[cm]?[jt]sx?$/.test(entry.name) && svgCssImport.test(readFileSync(file, 'utf8'))) found.push(file);
+    }
+  })(dir);
+  assert.deepEqual(found, [], `App code imports the SVG CSS path, which would ship vulnerable domutils:\n${found.join('\n')}`);
+}
+
 function verifyAudit(report) {
   assert.equal(report.auditReportVersion, 2, 'Unexpected npm audit report format');
   assert.ok(report.vulnerabilities && report.metadata, 'Incomplete npm audit report');
@@ -186,6 +213,13 @@ function verifyAudit(report) {
     // Flagged as <11.0.1, but the flaw is firstPhasePreProcess (optimizationLevel >= 2), which 3.1.5 lacks.
     // Only the single fingerprinted 3.1.5 copy (old glob 7 consumers, build tooling) is accepted.
     'https://github.com/advisories/GHSA-g3hv-75wg-m249': 'minimatch',
+    // Not shipped: only react-native-svg/css reaches domutils, and assertSvgCssNotBundled keeps app code off it.
+    'https://github.com/advisories/GHSA-42h4-gpjh-8xhf': 'domutils',
+    'https://github.com/advisories/GHSA-qx47-vpjg-465w': 'domutils',
+    'https://github.com/advisories/GHSA-f3vc-4w2g-4762': 'domutils',
+    'https://github.com/advisories/GHSA-5pwf-qwq7-cwxj': 'domutils',
+    'https://github.com/advisories/GHSA-pvqx-4ghw-x6gp': 'domutils',
+    'https://github.com/advisories/GHSA-67qx-9g9r-35qr': 'domutils',
   };
   const seenAdvisories = new Set();
   const unresolved = new Set();
@@ -235,4 +269,4 @@ if (require.main === module) {
   console.log('Mobile installed dependency security verification passed.');
 }
 
-module.exports = { assertNoStaleCopies, assertNotInstalled, verifyAudit, verifyInstalled };
+module.exports = { assertNoStaleCopies, assertNotInstalled, assertSvgCssNotBundled, verifyAudit, verifyInstalled };
