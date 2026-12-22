@@ -17,7 +17,7 @@ function load(file, imports, head = false, DateImpl = Date) {
     jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
   } }).outputText;
   const module = { exports: {} };
-  vm.runInNewContext(output, { module, exports: module.exports, Date: DateImpl, console, URLSearchParams,
+  vm.runInNewContext(output, { module, exports: module.exports, Date: DateImpl, console, URLSearchParams, AbortController,
     require(name) {
       if (!(name in imports)) throw Error(`Unmocked import ${name}`);
       return imports[name];
@@ -414,8 +414,8 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     ['PostShiftFeePreview','NativeShiftBoardPreview','PostShiftDetailsStep','PostShiftSkillsStep','PostShiftVisibilityStep',
      'PostShiftProgress','PostShiftPayRateStep','PostShiftTimetableStep']
       .map(name => [`./${name}`, { default: name }]));
-  const destinations = [], submissions = [], updates = [], backs = [], alerts = [], cleans = [];
-  const router = { replace: route => destinations.push(route), back: () => backs.push(1) };
+  const destinations = [], submissions = [], updates = [], backs = [], alerts = [], cleans = [], pushes = [];
+  const router = { push: route => pushes.push(route), replace: route => destinations.push(route), back: () => backs.push(1) };
   const api = { ...core,
     ApiError,
     createOwnerShiftService: async payload => { submissions.push(payload); return opts.create ? opts.create(payload) : { id: 95 }; },
@@ -493,7 +493,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     }
     return tree;
   }
-  return { slots, render, flush, submissions, destinations, updates, backs, alerts, cleans, get intent() { return intent; } };
+  return { slots, render, flush, submissions, destinations, updates, backs, alerts, cleans, pushes, get intent() { return intent; } };
 }
 const { ApiError } = load('shared-core/src/transport/errors.ts', {
   '../domains/onboarding/ahpra': { reportAhpraError: () => null, AHPRA_UNREADABLE_MESSAGE: '' } }, true);
@@ -1346,4 +1346,79 @@ test('Expo widening recovery stays with its original pharmacy and preserves exac
   assert.equal(screen.submissions[0], issued.exactPayload);
   assert.equal(screen.updates.length, 0, 'do not apply an unreviewed follow-on edit to the earlier shift');
   assert.equal(screen.intent.resultId, 95);
+});
+
+test('public pharmacist posting leads to this pharmacy, preserves the draft and resumes after verification', async () => {
+  const missing = { ready: false, state: 'MISSING', detail: 'Nominate the proprietor pharmacist for this pharmacy.' };
+  const labels = text => n => n.type === 'Button' && n.props.children === text;
+  const reads = [];
+  const h = mountPostShift(Date, { api: { getPharmacyById: async site => {
+    reads.push(site);
+    return { id: site, public_pharmacist_advertising: { ready: true, state: 'VERIFIED', detail: 'Complete' } };
+  } } });
+  h.render(); hydrateReview(h.slots, isoDayFromNow(5));
+  h.slots[postShiftState.pharmacies][0] = { id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME', 'PLATFORM'], public_pharmacist_advertising: missing };
+  h.slots[postShiftState.roleNeeded] = 'PHARMACIST';
+  h.slots[postShiftState.initialAudience] = 'PLATFORM';
+  h.slots[postShiftState.description] = 'Preserve the handover note.';
+  let tree = h.render();
+  assert.ok(postButton(tree).props.disabled);
+  await postButton(tree).props.onPress(); // Even a captured press is refused.
+  assert.equal(h.submissions.length, 0);
+  tree.find(labels('Open pharmacy details')).props.onPress();
+  assert.deepEqual(h.pushes, ['/owner/pharmacies/7']);
+  assert.ok(tree.find(labels('Go to private draft tools')));
+  await tree.find(labels('Check verification status')).props.onPress();
+  tree = await h.flush();
+  assert.deepEqual(reads, [7]);
+  assert.equal(h.slots[postShiftState.description], 'Preserve the handover note.');
+  assert.equal(tree.find(labels('Open pharmacy details')), undefined);
+  assert.notEqual(postButton(tree).props.disabled, true);
+  assert.equal(h.submissions.length, 0, 'verification must never submit the draft');
+  await postButton(tree).props.onPress();
+  assert.equal(h.submissions.length, 1);
+  assert.equal(h.submissions[0].visibility, 'PLATFORM');
+});
+
+test('missing proprietor does not block internal publishing or show a warning for other roles', async () => {
+  const h = mountPostShift();
+  h.render(); hydrateReview(h.slots, isoDayFromNow(5));
+  h.slots[postShiftState.pharmacies][0] = { id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['FULL_PART_TIME','PLATFORM'], public_pharmacist_advertising: { ready: false, state: 'MISSING', detail: 'Missing proprietor' } };
+  h.slots[postShiftState.roleNeeded] = 'PHARMACIST';
+  h.slots[postShiftState.initialAudience] = 'FULL_PART_TIME';
+  h.slots[postShiftState.escalationPlan] = { mode: 'custom', everyHours: 2 };
+  h.slots[postShiftState.escalationDates] = { platform: new Date(Date.now() + 86400000).toISOString() };
+  let tree = h.render();
+  assert.ok(tree.find(n => n.props?.children === 'Verify this pharmacy’s proprietor before widening to Public'));
+  assert.notEqual(postButton(tree).props.disabled, true);
+  h.slots[postShiftState.roleNeeded] = 'ASSISTANT';
+  h.slots[postShiftState.initialAudience] = 'PLATFORM';
+  tree = h.render();
+  assert.ok(!tree.find(n => n.props?.children === 'Open pharmacy details'));
+  assert.notEqual(postButton(tree).props.disabled, true);
+});
+
+test('late public refusal reveals recovery on Expo without retrying Post or losing inputs', async () => {
+  const h = mountPostShift(Date, { create: () => { throw new ApiError('The new proprietor has not confirmed yet.', 400,
+    { code: 'PROPRIETOR_VERIFICATION_REQUIRED', proprietor_state: 'PENDING', detail: 'The new proprietor has not confirmed yet.' }); },
+    api: { getPharmacyById: async () => { throw Error('Temporary outage'); } } });
+  h.render(); hydrateReview(h.slots, isoDayFromNow(5));
+  h.slots[postShiftState.pharmacies][0] = { id: 7, name: 'Pharmacy A', allowed_escalation_levels: ['PLATFORM'],
+    public_pharmacist_advertising: { ready: true, state: 'VERIFIED', detail: 'Complete' } };
+  h.slots[postShiftState.roleNeeded] = 'PHARMACIST';
+  h.slots[postShiftState.initialAudience] = 'PLATFORM';
+  h.slots[postShiftState.description] = 'Keep this description.';
+  let tree = h.render();
+  assert.notEqual(postButton(tree).props.disabled, true);
+  await postButton(tree).props.onPress();
+  tree = h.render();
+  assert.ok(postButton(tree).props.disabled);
+  assert.ok(tree.find(n => n.props?.children === 'The new proprietor has not confirmed yet.'));
+  assert.ok(tree.find(n => n.props?.children === 'Open pharmacy details'));
+  await tree.find(n => n.props?.children === 'Check verification status').props.onPress();
+  tree = await h.flush();
+  assert.ok(tree.find(n => String(n.props?.children).startsWith('Could not refresh verification')));
+  assert.ok(postButton(tree).props.disabled);
+  assert.equal(h.slots[postShiftState.description], 'Keep this description.');
+  assert.equal(h.submissions.length, 1);
 });

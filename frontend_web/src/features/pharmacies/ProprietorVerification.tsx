@@ -8,11 +8,11 @@ export function ProprietorFields({ value, onChange, disabled = false, focusOnMou
 }) {
   return <Box sx={{ mt: 3 }}>
     <Typography variant="h6">Proprietor pharmacist</Typography>
-    <Typography variant="body2">You can finish pharmacy setup without a nomination. Before public pharmacist advertising, the current proprietor must have mobile confirmation and current AHPRA verification. We send a separate confirmation SMS when someone else nominates them.</Typography>
+    <Typography variant="body2">Only needed for public pharmacist posts. Verify once for this pharmacy. If you nominate someone else, we send them a text to confirm the pharmacy.</Typography>
     <FormControlLabel label="I am the proprietor pharmacist" control={<Checkbox checked={value.self_nominated} disabled={disabled}
       slotProps={{ input: { autoFocus: focusOnMount } }}
       onChange={(_, checked) => onChange({ ...value, self_nominated: checked })} />} />
-    {value.self_nominated ? <Alert severity="info">Your name, pharmacist registration and verified mobile come from your own account. Selecting this confirms that you are the proprietor.</Alert> :
+    {value.self_nominated ? <Alert severity="info">You’re confirming that you’re this pharmacy’s proprietor. We’ll use the name, registration number and verified mobile already on your account. No extra text is needed; we still check your registration.</Alert> :
       <Stack spacing={2} sx={{ mt: 1 }}>
         <TextField label="Proprietor first name" required value={value.first_name || ''} disabled={disabled} onChange={event => onChange({ ...value, first_name: event.target.value })} />
         <TextField label="Proprietor last name" required value={value.last_name || ''} disabled={disabled} onChange={event => onChange({ ...value, last_name: event.target.value })} />

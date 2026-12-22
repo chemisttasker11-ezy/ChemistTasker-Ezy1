@@ -1,5 +1,5 @@
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
-import { type Dispatch, type SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Chip, Surface, Switch, Text } from 'react-native-paper';
 import { Check } from 'lucide-react-native';
@@ -40,7 +40,7 @@ type Props = {
   setEscalationPicker: Setter<EscalationPickerState>;
   setEscalationTimePicker: Setter<EscalationPickerState>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
-  proprietorMessage?: string | null;
+  proprietorNotice?: ReactNode;
   namedPattern?: boolean;
   pharmacyTimeZone?: string | null;
 };
@@ -65,7 +65,7 @@ export default function PostShiftVisibilityStep({
   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
   escalationPlan, setEscalationPlan, noticeResetOnPharmacyMove,
-  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, namedPattern = false, pharmacyTimeZone,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorNotice, namedPattern = false, pharmacyTimeZone,
 }: Props) {
   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
   const later = startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
@@ -103,7 +103,6 @@ export default function PostShiftVisibilityStep({
 
   return (
     <Surface style={styles.card} elevation={1}>
-      {!isEmbedded && proprietorMessage && <Text accessibilityRole="alert">{proprietorMessage}</Text>}
       {!isEmbedded && regionalChoices.length > 0 && <View style={{ gap: space.xs, marginBottom: space.md }}>
         <Text style={s.title}>Organization region</Text>
         <Text style={s.muted}>Choose the current region for publication or a later regional escalation. Assignments are checked again when it goes live.</Text>
@@ -138,6 +137,8 @@ export default function PostShiftVisibilityStep({
           </View>
         </>
       )}
+
+      {!isEmbedded && proprietorNotice}
 
       {!isEmbedded && later.length > 0 ? (
         <View style={s.section}>

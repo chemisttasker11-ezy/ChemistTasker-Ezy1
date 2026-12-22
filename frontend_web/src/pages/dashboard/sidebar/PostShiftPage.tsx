@@ -62,6 +62,12 @@ export default function PostShiftPage({ onCompleted }: { onCompleted?: () => voi
   return (
     <PostShiftForm key={`${user?.id}:${activePersona}:${activeAdminPharmacyId}:${formGeneration}${copy ? `:${scope}` : ''}`} onCompleted={onCompleted} user={user} activePersona={activePersona} activeAdminPharmacyId={activeAdminPharmacyId}
       postingSurface={postingSurface} copy={copy}
+      pharmacyDetailsHref={site => {
+        if (!canManage(site)) return undefined;
+        if (postingSurface === 'admin') return `/dashboard/admin/${site}/manage-pharmacies`;
+        const details = new URLSearchParams({ workspace: 'internal', pharmacy_id: String(site), view: 'detail', pharmacyId: String(site) });
+        return `/dashboard/${postingSurface}/manage-pharmacies/my-pharmacies?${details}`;
+      }}
       patterns={!paymentReturn && postingSurface ? { canManage, hrefFor: (site, id) =>
         `${pathname}?${new URLSearchParams({ pattern: id, pattern_pharmacy_id: String(site) })}` } : undefined}
       onStartNewPosting={()=>{
