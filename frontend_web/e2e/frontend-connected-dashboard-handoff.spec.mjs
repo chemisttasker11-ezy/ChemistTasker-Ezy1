@@ -149,7 +149,7 @@ for (const { width, height, font } of [{ width: 320, height: 850, font: 140 }, {
     await expect(page).toHaveURL(url => url.origin === nextOrigin && url.pathname === '/dashboard/pharmacist/overview');
     await expect(actual.getByRole('region', { name: 'My shifts', exact: true })).toContainText(site);
     await expect(actual.getByRole('button', { name: /Paperbark Fixture Pharmacy.*Confirmed/ })).toBeVisible();
-    await expect(actual.getByText('09:00–17:00')).toBeVisible();
+    await expect(actual.getByText('9:00 AM – 5:00 PM')).toBeVisible();
     await expect.poll(() => viteAssets.length).toBeGreaterThan(0);
     expect(documents[0]).toBe('/dashboard');
     expect(documents).toContain('/login');

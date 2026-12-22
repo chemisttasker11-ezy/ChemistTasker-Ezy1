@@ -15,6 +15,7 @@ import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
 import AppLockGate from '@/components/security/AppLockGate';
 import { useAppLockState } from '@/utils/appLock';
+import { SharedMoreFooterProvider } from '@/components/shell/SharedMoreFooter';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../constants/theme';
@@ -694,8 +695,10 @@ export default function RootLayout() {
                       <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
-                      {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
-                      <AuthGate />
+                      <SharedMoreFooterProvider>
+                        {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
+                        <AuthGate />
+                      </SharedMoreFooterProvider>
                     </GuardedRootContent>
                     <AppLockGate />
                   </WorkspaceProvider>

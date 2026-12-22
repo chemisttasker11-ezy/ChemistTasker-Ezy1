@@ -118,7 +118,7 @@ for (const [persona, width, theme, site, location] of [
     await expect(job).toContainText(location);
     await expect(job).toContainText('Pharmacist');
     await expect(job).toContainText(/12 Dec|Dec 12/i);
-    await expect(job).toContainText('10:15 - 16:30');
+    await expect(job).toContainText('10:15 AM – 4:30 PM');
     await expect(job.getByRole('heading', { name: '87/hr', exact: true })).toBeVisible();
     await expect(job.getByRole('button', { name: 'Apply Now', exact: true })).toBeDisabled();
     await expect(review.getByText(estimateLine, { exact: true })).toHaveCount(0);

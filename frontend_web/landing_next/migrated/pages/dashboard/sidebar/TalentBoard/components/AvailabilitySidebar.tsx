@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import { Box, Button, Divider, Drawer, IconButton, Stack, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
@@ -107,12 +108,7 @@ export default function AvailabilitySidebar({
                   const end = slot.endTime ?? (slot as any).end_time ?? null;
                   return (
                     <Typography key={`${slot.date}-${idx}`} variant="caption" color="text.secondary">
-                      {slot.date}{" "}
-                      {slot.isAllDay
-                        ? "- All Day"
-                        : start && end
-                          ? `- ${start}-${end}`
-                          : "- Time not set"}
+                      {formatSlotLabel({ date: slot.date, isAllDay: slot.isAllDay, startTime: start, endTime: end })}
                     </Typography>
                   );
                 })}

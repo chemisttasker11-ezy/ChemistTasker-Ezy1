@@ -204,6 +204,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
   const mockAssignment = { id: 101, role: 'PHARMACIST', slotDate: '2026-11-02', startTime: '09:00', endTime: '17:00' };
 
   const workforceMock = {
+    ...require('./m4-notification-harness.cjs').load('../shared-core/src/utils/slotDisplay.ts', {}),
     fetchRosterWorkerPharmaciesService: async () => [{ id: 1, name: 'Pharmacy A' }, { id: 2, name: 'Pharmacy B' }],
     fetchRosterWorkerAssignments: async () => { rosterLoadCalls++; return [mockAssignment]; },
     fetchCommunityShifts: async () => [],

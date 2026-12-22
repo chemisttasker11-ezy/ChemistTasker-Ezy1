@@ -66,18 +66,7 @@ export function WorkerNextAction({ step, onNextShifts }: { step: NextStep; onNex
   const kind = appearance(step.key);
   const { wash, edge } = palettes[kind];
   // Reserve artwork space only when the heading and type size can afford it.
-  // A quiet edge motif still keeps the brand at narrow or enlarged settings.
   const keepsAside = (panelWidth || width - 2 * space.lg) >= 340 && fontScale < 1.2;
-  const art = (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={keepsAside ? styles.artAside : styles.artEdge}
-    >
-      <PlannerArt kind={kind} />
-    </View>
-  );
   return (
     <LinearGradient
       colors={[colors.surfaceBg, wash]}
@@ -87,19 +76,36 @@ export function WorkerNextAction({ step, onNextShifts }: { step: NextStep; onNex
       testID="worker-next-action-card"
       onLayout={({ nativeEvent: { layout } }) => setPanelWidth(layout.width)}
     >
-      {!keepsAside ? art : null}
       <View style={styles.heading}>
         <Text accessibilityRole="header" style={styles.title}>{step.title}</Text>
-        {keepsAside ? art : null}
+        {keepsAside ? (
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.artAside}
+          >
+            <PlannerArt kind={kind} />
+          </View>
+        ) : null}
       </View>
-      <Text style={styles.body}>{step.body}</Text>
+      {step.body?.trim() ? <Text style={styles.body}>{step.body}</Text> : null}
       <View style={styles.actions}>
         <Button label={step.action} icon={step.icon} onPress={step.onPress} haptic="medium" />
         {step.secondary ? (
           <Button variant="outlined" label={step.secondary.label} icon={step.secondary.icon} onPress={step.secondary.onPress} />
         ) : null}
         {onNextShifts ? (
-          <PaperButton mode="text" icon="calendar-check" accessibilityRole="link" accessibilityLabel="View my confirmed shifts" textColor={colors.primary} onPress={onNextShifts} style={{ minHeight: 48 }}>
+          <PaperButton
+            mode="text"
+            icon="calendar-check"
+            accessibilityRole="link"
+            accessibilityLabel="View my confirmed shifts"
+            textColor={colors.primary}
+            onPress={onNextShifts}
+            style={styles.tertiaryAction}
+            contentStyle={styles.tertiaryActionContent}
+          >
             My next shifts
           </PaperButton>
         ) : null}
@@ -110,9 +116,9 @@ export function WorkerNextAction({ step, onNextShifts }: { step: NextStep; onNex
 
 const styles = StyleSheet.create({
   card: {
+    overflow: 'hidden',
     borderRadius: radius.banner,
     borderWidth: 1,
-    overflow: 'hidden',
     paddingHorizontal: space.lg,
     paddingVertical: space.lg,
     gap: space.sm,
@@ -124,7 +130,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.textNavy,
-    fontFamily: font.outfit.medium,
+    fontFamily: font.outfit.semiBold,
     fontSize: type.headlineMedium.fontSize,
     lineHeight: type.headlineMedium.lineHeight,
     letterSpacing: type.headlineMedium.letterSpacing,
@@ -139,23 +145,22 @@ const styles = StyleSheet.create({
     maxWidth: 500,
   },
   actions: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
     marginTop: space.xs,
   },
+  tertiaryAction: {
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  tertiaryActionContent: {
+    minHeight: 48,
+  },
   artAside: {
     flexShrink: 0,
     width: 80,
     height: 64,
-  },
-  artEdge: {
-    position: 'absolute',
-    right: -12,
-    top: -8,
-    width: 98,
-    height: 83,
-    opacity: 0.13,
   },
 });

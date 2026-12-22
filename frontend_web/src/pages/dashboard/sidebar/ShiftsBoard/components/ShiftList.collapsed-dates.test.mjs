@@ -33,6 +33,7 @@ function load(file, modules = {}) {
 }
 
 const core = load(new URL('../../../../../../../shared-core/src/domains/shifts/visibility.ts', import.meta.url), { './context': {} });
+const display = load(new URL('../../../../../../../shared-core/src/utils/slotDisplay.ts', import.meta.url), {});
 const shiftListFor = file => {
   const utils = Object.fromEntries(['date', 'rates', 'shift'].map(name => [
     `../utils/${name}`, load(new URL(`../utils/${name}.ts`, file), { dayjs }),
@@ -40,7 +41,7 @@ const shiftListFor = file => {
   const requirements = { ShiftRequirementDetails: empty, ShiftRequirementSummary: empty };
   const pharmacy = { PharmacyContextDetails: empty };
   return load(file, {
-    ...utils, 'react/jsx-runtime': jsxRuntime, react: { Fragment }, dayjs, '@chemisttasker/shared-core': core,
+    ...utils, 'react/jsx-runtime': jsxRuntime, react: { Fragment }, dayjs, '@chemisttasker/shared-core': { ...core, ...display },
     '@mui/material': ui, '@mui/material/Grid': ({ children }) => children, '@mui/icons-material': icons,
     '@chemisttasker/shared-ui/ReportButton': { ReportButton: empty },
     '@/public/skill-icon': { __esModule: true, default: empty, skillLabel: String },

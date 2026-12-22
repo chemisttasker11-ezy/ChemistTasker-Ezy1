@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -811,7 +812,7 @@ export default function PitchDialog(props: {
                 >
                   <Box>
                     <Typography variant="body2" fontWeight={600}>
-                      {entry.date} - {entry.isAllDay ? "All Day" : `${entry.startTime}-${entry.endTime}`}
+                      {formatSlotLabel(entry)}
                     </Typography>
                     {entry.notes && (
                       <Typography variant="caption" color="text.secondary">

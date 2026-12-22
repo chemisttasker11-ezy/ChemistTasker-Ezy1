@@ -270,14 +270,13 @@ test('the account menu points to the registered protected dashboard page; Expo r
   assert.match(source('frontend_web/src/main.tsx'), /<ProtectedRoute>\s*<SharedDashboardWrapper\s*\/>\s*<\/ProtectedRoute>\s*\),\s*children:\s*\[\s*\{ path: 'dashboard\/legal-agreements', element: <LegalAgreementsPage \/> \}/);
   assert.match(source('frontend_web/src/layouts/TopBarActions.tsx'), /navigate\('\/dashboard\/legal-agreements'\)[\s\S]*primary="Legal agreements"/);
   assert.match(source('frontend_web/landing_next/next.config.ts'), /viteDashboardPrefixes=\[[\s\S]*'legal-agreements',/);
-  assert.match(source('frontend_mobile/components/shell/MoreScreen.tsx'), /label: 'Legal agreements'[\s\S]*?shell.navigate\('\/settings\/mobile'\)/);
   assert.match(source('frontend_mobile/app/settings/mobile.tsx'), /<LegalAgreementsPanel[^>]*accountId=\{userId\}/);
 });
 
 test('the actual Expo More account entry navigates to settings without writing acceptance', async () => {
   const require = createRequire(import.meta.url);
   const { createHookScheduler, jsx: createNode } = require('../../frontend_mobile/scripts/m4-notification-harness.cjs');
-  const h = createHookScheduler(), routes = [], reads = [];
+  const h = createHookScheduler(), routes = [], reads = [], footerOrigins = [];
   const generic = new Proxy({}, { get: (_, key) => String(key) });
   const hookImports = {
     react: h.react, 'react/jsx-runtime': { jsx: createNode, jsxs: createNode, Fragment: 'Fragment' },
@@ -301,7 +300,8 @@ test('the actual Expo More account entry navigates to settings without writing a
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 1, role: 'OWNER' } }) },
     '@/components/LegalAgreementsPanel': legal,
     '@/constants/tokens': { colorScheme: 'light', saveColorScheme() {}, colors: { status: { red: {} } }, font: { inter: {}, outfit: {} }, radius: {}, space: {}, type: { bodyLarge: {}, headlineMedium: {}, titleMedium: {}, bodyMedium: {}, labelLarge: {} } },
-    './ShellContext': { useShell: () => ({ more: [], account: [], navigate: path => routes.push(path) }) },
+    './SharedMoreFooter': { useRegisterMoreOrigin: () => (path, tabs) => footerOrigins.push({ path, tabs }) },
+    './ShellContext': { useShell: () => ({ more: [], account: [], tabs: ['owner-tabs'], navigate: path => routes.push(path) }) },
   }, {}, true);
   const first = await h.settle(MoreScreen);
   assert.equal(reads.length, 1);
@@ -312,6 +312,7 @@ test('the actual Expo More account entry navigates to settings without writing a
   assert.ok(legalRow);
   legalRow.props.onPress();
   assert.deepEqual(routes, ['/settings/mobile']);
+  assert.deepEqual(footerOrigins, [{ path: '/settings/mobile', tabs: ['owner-tabs'] }]);
   h.unmount();
   assert.equal(reads[0].signal.aborted, true);
 });

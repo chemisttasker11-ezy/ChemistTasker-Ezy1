@@ -1,3 +1,4 @@
+import { formatSlotHours, pharmacyZoneLabel } from '@chemisttasker/shared-core';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button, Text, TextInput } from 'react-native-paper';
@@ -31,7 +32,7 @@ export function BookingChanges({ change, side }: Props) {
         weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
     });
     const timed = (terms: { startTime: string; endTime: string; breakMinutes: number }) =>
-        `${terms.startTime.slice(0, 5)}–${terms.endTime.slice(0, 5)} · ${terms.breakMinutes} min break`;
+        `${formatSlotHours(terms)} · ${terms.breakMinutes} min break`;
 
     function update(key: keyof typeof draft, value: string) {
         setDraft((current) => ({ ...current, [key]: value }));
@@ -65,7 +66,7 @@ export function BookingChanges({ change, side }: Props) {
             <Text>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Text>
             <Text>{timed(version)}</Text>
             {side === 'manager' && <Text>{version.displayTimezone
-                ? `Pharmacy time zone: ${version.displayTimezone}`
+                ? `${pharmacyZoneLabel(version.displayTimezone)} time`
                 : 'Pharmacy time zone unavailable'}</Text>}
             {version.estimatedBasePay != null && <Text>Estimated base pay (AUD): ${version.estimatedBasePay}</Text>}
             {version.notes && <Text>{version.notes}</Text>}

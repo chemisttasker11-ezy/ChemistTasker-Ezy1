@@ -1,3 +1,4 @@
+import * as slotDisplay from '../../utils/slotDisplay';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -48,7 +49,7 @@ function app(platform: string, transport: any, online = true) {
       getSessionGeneration: () => generation,
       watchSession: (listener: () => void) => { sessionListeners.add(listener); return () => sessionListeners.delete(listener); },
     };
-    if (name === '@chemisttasker/shared-core') return { createAsyncScope, teamCover: transport, teamCoverTerms };
+    if (name === '@chemisttasker/shared-core') return { ...slotDisplay, createAsyncScope, teamCover: transport, teamCoverTerms };
     if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: { id: 5 } }) };
     throw new Error(`Unmocked component import: ${name}`);
   }, { onLine: online });
@@ -72,7 +73,7 @@ describe('real Vite and Expo team-cover interactions', () => {
     screen.render(); await tick(); expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
     screen.press('Review my cover terms'); await tick();
     const shown = JSON.stringify(screen.render());
-    expect(shown).toContain('Current Pharmacy'); expect(shown).toContain('2026-12-11'); expect(shown).toContain('10:00'); expect(shown).toContain('$72.00/hour');
+    expect(shown).toContain('Current Pharmacy'); expect(shown).toContain('Fri, 11 Dec 2026'); expect(shown).toContain('10:00'); expect(shown).toContain('$72.00/hour');
     screen.press('Accept cover and my terms'); await tick();
     expect(decisions).toEqual([[8, 'ACCEPTED', preview.version]]); expect(approvals).toEqual([]);
     expect(screen.refreshes()).toBe(1);

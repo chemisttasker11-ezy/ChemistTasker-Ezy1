@@ -1,3 +1,4 @@
+import { formatSlotDate, formatSlotHours } from '@chemisttasker/shared-core';
 import SkillIcon, { skillLabel } from '@/public/skill-icon';
 import { VerificationBadges } from '@chemisttasker/shared-ui/VerificationBadges';
 import { WorkerSkillRows } from '@chemisttasker/shared-ui/WorkerSkills';
@@ -30,28 +31,9 @@ import {
   ExpandMore as ExpandMoreIcon,
   AccessTime as AccessTimeIcon,
 } from "@mui/icons-material";
-import dayjs from "dayjs";
 import { Candidate } from "../types";
 
 import { ReportButton } from '@chemisttasker/shared-ui/ReportButton';
-const formatAuSlotDate = (date: string) => {
-  const parsed = dayjs(date);
-  return parsed.isValid() ? parsed.format("ddd, D MMM YYYY") : date;
-};
-
-const formatAuSlotTime = (time?: string | null) => {
-  if (!time) return "";
-  const parsed = dayjs(`2000-01-01T${String(time).slice(0, 5)}`);
-  return parsed.isValid() ? parsed.format("h:mm A") : String(time);
-};
-
-const formatSlotTimeRange = (slot: { startTime?: string | null; endTime?: string | null; isAllDay?: boolean }) => {
-  if (slot.isAllDay) return "All day";
-  const start = formatAuSlotTime(slot.startTime);
-  const end = formatAuSlotTime(slot.endTime);
-  return start && end ? `${start} - ${end}` : "Time not set";
-};
-
 export default function TalentCard({
   candidate,
   onViewCalendar,
@@ -279,12 +261,12 @@ export default function TalentCard({
                             <LocationOnOutlinedIcon sx={{ fontSize: 16, color: "primary.main", mt: 0.15 }} />
                             <Box>
                               <Typography variant="caption" fontWeight={700} color="text.primary" display="block">
-                                {formatAuSlotDate(slot.date)}
+                                {formatSlotDate(slot.date)}
                               </Typography>
                               <Stack direction="row" spacing={0.5} alignItems="center">
                                 <AccessTimeIcon sx={{ fontSize: 14, color: "text.secondary" }} />
                                 <Typography variant="caption" color="text.secondary">
-                                  {formatSlotTimeRange(slot)}
+                                  {formatSlotHours(slot)}
                                 </Typography>
                               </Stack>
                             </Box>

@@ -522,11 +522,11 @@ test('worker roster acknowledgement reviews the updated published week before re
   const published = page.getByRole('region', { name: 'Published shifts' });
   const acknowledge = published.getByRole('button', { name: 'Acknowledge week' });
   await expect(published.getByRole('heading', { name: 'Smoke Pharmacy' })).toBeVisible();
-  await expect(published.getByText('09:00 – 17:00', { exact: false })).toBeVisible();
+  await expect(published.getByText('9:00 AM – 5:00 PM', { exact: false })).toBeVisible();
   await acknowledge.click();
 
   await expect(published.getByRole('alert')).toContainText('Review the updated shifts before acknowledging this week.');
-  await expect(published.getByText('10:00 – 17:00', { exact: false })).toBeVisible();
+  await expect(published.getByText('10:00 AM – 5:00 PM', { exact: false })).toBeVisible();
   await expect(published.getByText('Acknowledged', { exact: true })).toHaveCount(0);
   expect(acknowledgePosts).toEqual([{
     path: '/api/v1/attendance/roster/acknowledge/',

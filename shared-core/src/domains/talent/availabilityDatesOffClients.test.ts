@@ -1,3 +1,4 @@
+import * as slotDisplay from '../../utils/slotDisplay';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -35,7 +36,7 @@ function screen(platform: string, api: any) {
     if (name === '@/features/parity/utils') return { idempotencyKey: crypto.randomUUID };
     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: identity } }) };
     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
-    if (name === '@chemisttasker/shared-core') return { availabilityDateOffValues, availabilityToday, isSavedDateOff, ...api };
+    if (name === '@chemisttasker/shared-core') return { ...slotDisplay, availabilityDateOffValues, availabilityToday, isSavedDateOff, ...api };
     throw new Error(`Unmocked component import: ${name}`);
   }, { addEventListener(_event: any, fn: any) { focus = fn; }, removeEventListener() {} }, crypto);
   let readStatus = 'reading', readRevision = 0, writing = false, active = true, entries: any[] | null = null;

@@ -1,3 +1,4 @@
+import { formatSlotLabel } from '@chemisttasker/shared-core';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Typography } from '@mui/material';
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
@@ -253,7 +254,7 @@ function ScopedRosterAcknowledgements({ accountId, sessionGeneration, pharmacyId
               <Typography variant="body2" color="text.secondary">Your published shifts in pharmacy local time</Typography>
               <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
                 {period.shifts.map((shift) => <Typography key={shift.assignmentId} component="li" variant="body2">
-                  {shift.date} · {shift.start}–{shift.end}{shift.end < shift.start ? ' (next day)' : ''}{shift.role ? ` · ${shift.role}` : ''}
+                  {formatSlotLabel({ date: shift.date, startTime: shift.start, endTime: shift.end })}{shift.role ? ` · ${shift.role}` : ''}
                 </Typography>)}
               </Box>
               <Button variant="contained" disabled={loading || busyPeriodId !== null}
