@@ -229,7 +229,7 @@ test('queued sign-out cannot revoke the cookie after an unconfirmed sign-in', as
   assert.equal(sends, 1);
   assert.ok(env.localStorage.getItem('ct:pending-logout'));
   assert.equal(env.browserSessionIsSignedOut(), true);
-  await browser.login(async () => {}, async (_value, replace) => assert.equal(replace, true));
+  await browser.login(async () => {}, async (_value, replace) => assert.equal(replace, false));
   await browser.retry();
   assert.equal(sends, 1);
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);

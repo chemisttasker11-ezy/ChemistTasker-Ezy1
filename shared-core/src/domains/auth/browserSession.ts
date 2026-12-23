@@ -91,9 +91,11 @@ export function createBrowserLogoutQueue(send: (baseUrl: string) => Promise<unkn
     }),
     login: <Prepared, T>(prepare: () => Promise<Prepared>, request: (prepared: Prepared, replacePendingSignOut: boolean) => Promise<T>) => {
       if (typeof localStorage === 'undefined') return prepare().then(prepared => request(prepared, false));
-      return withBrowserSessionLock(() => entries.beforeBrowserLogin(async replacePendingSignOut => {
+      return withBrowserSessionLock(() => entries.beforeBrowserLogin(async queued => {
         const prepared = await prepare();
         const previous = currentVersion();
+        const replacePendingSignOut = browserSessionIsSignedOut() && queued.some(entry =>
+          entry.version === previous && Date.now() - (entry.queuedAt ?? 0) <= MAX_BROWSER_SESSION_MS);
         const version = Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4))).join('-');
         // The browser can apply Set-Cookie even if the sign-in response never reaches this code.
         localStorage.setItem(SESSION_VERSION, `pending:${version}`);
