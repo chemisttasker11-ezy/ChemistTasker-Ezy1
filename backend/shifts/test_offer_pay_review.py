@@ -57,6 +57,7 @@ class OfferPayReviewTests(ShiftActionFixture):
             self.offer.save(update_fields=['status'])
             self.assertNotIn('income_estimate', self.preview())
 
+    @patch('django.utils.timezone.now', new=lambda: datetime(2026, 12, 2, tzinfo=timezone.utc))
     def test_agreed_contractor_super_is_versioned_and_separate_from_payment(self):
         self.add_slot(date(2026, 12, 15), time(9), time(17), '80.00')
         without_super = self.preview()

@@ -4,7 +4,7 @@ const { spawnSync } = require('node:child_process');
 const { mkdirSync, mkdtempSync, writeFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
-const { assertNoStaleCopies, assertNotInstalled, verifyAudit, verifyInstalled } = require('./verify-dependency-security.cjs');
+const { assertNoStaleCopies, assertNotInstalled, assertSvgCssNotBundled, verifyAudit, verifyInstalled } = require('./verify-dependency-security.cjs');
 
 const root = path.resolve(__dirname, '..');
 function isolated(source) {
@@ -319,6 +319,21 @@ test('stale minimatch and nested deepmerge copies fail while allowed root copies
     assertNoStaleCopies(folder);
   } finally {
     assert.equal(path.dirname(folder), path.resolve(process.env.SECURITY_TEST_TMP || tmpdir()));
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('app code that imports the SVG CSS path fails the gate, because it would ship vulnerable domutils', () => {
+  const folder = mkdtempSync(path.join(process.env.SECURITY_TEST_TMP || tmpdir(), 'mobile-security-svgcss-'));
+  try {
+    mkdirSync(path.join(folder, 'screens'), { recursive: true });
+    writeFileSync(path.join(folder, 'screens', 'Logo.tsx'), "import Svg from 'react-native-svg';\n");
+    assertSvgCssNotBundled(folder);
+    for (const source of ["import { SvgCss } from 'react-native-svg/css';", 'const select = require("css-select");', "import * as d from 'domutils';"]) {
+      writeFileSync(path.join(folder, 'screens', 'Logo.tsx'), source);
+      assert.throws(() => assertSvgCssNotBundled(folder), /ship vulnerable domutils[\s\S]*Logo\.tsx/);
+    }
+  } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 });
