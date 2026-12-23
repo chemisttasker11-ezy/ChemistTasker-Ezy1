@@ -358,11 +358,15 @@ class SessionSecurityTests(TestCase):
         registrant.save(update_fields=["is_otp_verified", "otp_created_at", "otp_code"])
         with patch("users.api_otp.deliver_email_best_effort"):
             result = self.post("verify-otp/", {
-                "email": registrant.email, "otp": "123456", "replace_pending_browser_session": True,
+                "email": registrant.email, "otp": "123456",
             }, client=web)
         self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data, {"detail": "Email verified successfully."})
+        self.assertEqual(self.get("me/", old).status_code, 200)
+        fresh = self.login(registrant, client=web, replace_pending_browser_session=True)
+        self.assertEqual(fresh.status_code, 200, fresh.data)
         self.assertEqual(self.get("me/", old).status_code, 401)
-        self.assertEqual(self.get("me/", result.data["access"]).data["id"], registrant.pk)
+        self.assertEqual(self.get("me/", fresh.data["access"]).data["id"], registrant.pk)
 
     def test_list_refresh_and_revoke_one_own_device(self):
         first = self.login(device_name="  " + "X" * 70 + "  ").data

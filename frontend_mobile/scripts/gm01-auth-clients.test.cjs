@@ -144,7 +144,7 @@ test('parallel 401s across both browser transports announce expiry once and keep
   assert.equal(session.returnDestination(), null);
 });
 
-test('browser password, 2FA and registration OTP proceed with pending sign-out', async () => {
+test('browser password and code login proceed; email verification preserves pending sign-out', async () => {
   const env = browserEnvironment();
   const sent = [];
   const browser = load(`${core}/domains/auth/browserOperations.ts`, {
@@ -164,7 +164,6 @@ test('browser password, 2FA and registration OTP proceed with pending sign-out',
   for (const [signIn, expectedPath] of [
     [() => browser.browserLoginSession(options, { email: 'a@example.test', password: 'password' }), '/login/'],
     [() => browser.browserCompleteTwoFactorLogin(options, { challenge_token: 'challenge', method: 'email', code: '123456' }), '/login/2fa/'],
-    [() => browser.browserVerifyEmailOtp(options, 'a@example.test', '123456'), '/verify-otp/'],
   ]) {
     sent.length = 0;
     assert.equal(await browser.browserLogoutQueue.signOut(options.baseUrl), false);
@@ -178,6 +177,13 @@ test('browser password, 2FA and registration OTP proceed with pending sign-out',
     await signIn();
     assert.deepEqual(sent, [[expectedPath, undefined]]);
   }
+  sent.length = 0;
+  env.window.location.pathname = '/verify-otp';
+  await browser.browserLogoutQueue.signOut(options.baseUrl);
+  await browser.browserVerifyEmailOtp(options, 'a@example.test', '123456');
+  assert.deepEqual(sent, [['logout'], ['/verify-otp/', undefined]]);
+  assert.equal(env.browserSessionIsSignedOut(), true);
+  assert.ok(env.localStorage.getItem('ct:pending-logout'));
   stop();
 });
 

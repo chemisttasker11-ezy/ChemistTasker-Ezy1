@@ -3,7 +3,6 @@
 Logs go to the historical "users.views" channel that operators filter on."""
 import logging
 import requests
-from users.device_sessions import retire_pending_browser_session
 from users.membership_port import membership_services
 from users.organization_port import organization_reads
 from users.tokens import RefreshToken
@@ -231,8 +230,6 @@ class VerifyOTPView(APIView):
                 "mobile_check_skipped": bool(getattr(user, "mobile_check_skipped", False)),
             }
         }, status=200)
-        if is_web_client(request):
-            retire_pending_browser_session(request)
         _set_auth_cookies(response, access_token=tokens["access"], refresh_token=tokens["refresh"])
         return response
 
