@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, type ReactNode } from 'react';
 import { Alert, Box, ButtonBase, Chip, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { formatPharmacyShiftInstant, formatPharmacyWallMinute, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
 import { Check } from 'lucide-react';
@@ -39,7 +39,7 @@ type Props = {
   draftNoticesReset?: boolean;
   setEscalationDates: Setter<Record<string, string>>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
-  proprietorMessage?: string | null;
+  proprietorNotice?: ReactNode;
 };
 
 /** Plain names for the audience levels, widest last. */
@@ -84,7 +84,7 @@ export default function PostShiftVisibilityStep({
   escalationPlan, setEscalationPlan,
   showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, setNotifyPharmacyStaff,
   notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates, automaticReviewPending = false,
-  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, wideningTimezone,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorNotice, wideningTimezone,
   manualWallEdits, onEditManualTime, onDiscardManualEdits, manualEscalationProblem, manualEscalationOutOfOrder,
   editingWideningNotices = false, noticeResetOnPharmacyMove = false, draftNoticesReset = false,
 }: Props) {
@@ -109,7 +109,6 @@ export default function PostShiftVisibilityStep({
 
   return (
     <Stack spacing={2.5}>
-      {!isEmbedded && proprietorMessage && <Alert severity="warning">{proprietorMessage}</Alert>}
       {!isEmbedded && regionalChoices.length > 0 && <TextField select label="Organization region" value={escalationRegion}
         onChange={event => setEscalationRegion?.(event.target.value)} helperText="Choose the current region for regional publication or a later regional escalation. Current assignments are checked again when it goes live.">
         <MenuItem value="">Choose a region</MenuItem>
@@ -147,6 +146,8 @@ export default function PostShiftVisibilityStep({
           </Stack>
         </StepSection>
       )}
+
+      {!isEmbedded && proprietorNotice}
 
       {(later.length > 0 || automaticReviewPending || manualEscalationProblem) && (
         <StepSection title="Still not filled? Open it up later" hint="The audience widens one group at a time, and only while nobody has shown interest.">
