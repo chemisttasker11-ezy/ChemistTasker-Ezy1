@@ -28,6 +28,8 @@ const client = (options: BrowserIdentityTransport, credentials: RequestCredentia
   });
 const publicRequest = { auth: false, retryAuth: false } as const;
 const browserLabel = { 'X-Client-Platform': 'web' };
+const withPendingSignOut = <T extends object>(payload: T, replace: boolean) =>
+  replace ? { ...payload, replace_pending_browser_session: true } : payload;
 export async function browserCsrfToken(options: BrowserIdentityTransport): Promise<string> {
   const result = await client(options, 'include').get<{ csrfToken: string }>(
     '/users/csrf/', undefined, { ...publicRequest, headers: browserLabel, cache: 'no-store', signal: AbortSignal.timeout?.(15000) },
@@ -40,7 +42,7 @@ export async function browserLoginSession(
 ): Promise<LoginSession> {
   return browserLogoutQueue.login(
     () => browserCsrfToken(options),
-    csrf => client(options, 'include').post<LoginSession>(API_ENDPOINTS.login, payload, {
+    (csrf, replace) => client(options, 'include').post<LoginSession>(API_ENDPOINTS.login, withPendingSignOut(payload, replace), {
       ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
     }),
   );
@@ -50,7 +52,7 @@ export async function browserCompleteTwoFactorLogin(
 ): Promise<LoginSession> {
   return browserLogoutQueue.login(
     () => browserCsrfToken(options),
-    csrf => client(options, 'include').post<LoginSession>(SESSION_SECURITY_ROUTES.completeTwoFactorLogin, payload, {
+    (csrf, replace) => client(options, 'include').post<LoginSession>(SESSION_SECURITY_ROUTES.completeTwoFactorLogin, withPendingSignOut(payload, replace), {
       ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
     }),
   );
@@ -81,7 +83,12 @@ export async function browserRefreshSession(options: BrowserIdentityTransport) {
 }
 
 export function startBrowserLogoutRetry(): () => void {
-  const retry = () => { void browserLogoutQueue.retry().catch(() => undefined); };
+  const retry = () => {
+    // Don't start a cookie-clearing request ahead of sign-in on the auth screens.
+    const path = window.location?.pathname ?? '';
+    if (/\/(?:login|sign-in|verify-otp|otp-verify)\/?$/.test(path)) return;
+    void browserLogoutQueue.retry().catch(() => undefined);
+  };
   retry();
   window.addEventListener('online', retry);
   return () => window.removeEventListener('online', retry);
@@ -90,7 +97,7 @@ export function startBrowserLogoutRetry(): () => void {
 export async function browserVerifyEmailOtp(options: BrowserIdentityTransport, email: string, otp: string) {
   return browserLogoutQueue.login(
     () => browserCsrfToken(options),
-    csrf => client(options, 'include').post(API_ENDPOINTS.verifyOtp, { email, otp }, {
+    (csrf, replace) => client(options, 'include').post(API_ENDPOINTS.verifyOtp, withPendingSignOut({ email, otp }, replace), {
       ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
     }),
   );

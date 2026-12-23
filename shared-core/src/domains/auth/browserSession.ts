@@ -70,8 +70,9 @@ export function createBrowserLogoutQueue(send: (baseUrl: string) => Promise<unkn
   }, QUEUE_KEY, async ({ baseUrl, version, queuedAt }) => {
     if (Date.now() - (queuedAt ?? 0) > MAX_BROWSER_SESSION_MS) return;
     const current = localStorage.getItem(SESSION_VERSION);
-    // After a login with an unknown outcome the cookie may be the old or the new one: revoke whichever it is.
-    if (current === version || current?.startsWith('pending:')) await send(baseUrl);
+    // An older intent must never revoke a cookie from a later, unconfirmed sign-in.
+    if (current === version) await send(baseUrl);
+    else if (current?.startsWith('pending:')) throw new Error('Previous browser session cannot be safely identified yet.');
   });
   const currentVersion = () => localStorage.getItem(SESSION_VERSION);
 
@@ -88,16 +89,16 @@ export function createBrowserLogoutQueue(send: (baseUrl: string) => Promise<unkn
     retry: () => withBrowserSessionLock(async exclusive => {
       if (exclusive && browserSessionIsSignedOut()) await entries.retry();
     }),
-    login: <Prepared, T>(prepare: () => Promise<Prepared>, request: (prepared: Prepared) => Promise<T>) => {
-      if (typeof localStorage === 'undefined') return prepare().then(request);
-      return withBrowserSessionLock(exclusive => entries.beforeBrowserLogin(async () => {
+    login: <Prepared, T>(prepare: () => Promise<Prepared>, request: (prepared: Prepared, replacePendingSignOut: boolean) => Promise<T>) => {
+      if (typeof localStorage === 'undefined') return prepare().then(prepared => request(prepared, false));
+      return withBrowserSessionLock(() => entries.beforeBrowserLogin(async replacePendingSignOut => {
         const prepared = await prepare();
         const previous = currentVersion();
         const version = Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4))).join('-');
         // The browser can apply Set-Cookie even if the sign-in response never reaches this code.
         localStorage.setItem(SESSION_VERSION, `pending:${version}`);
         try {
-          const result = await request(prepared);
+          const result = await request(prepared, replacePendingSignOut);
           localStorage.setItem(SESSION_VERSION, version);
           localStorage.removeItem(SIGNED_OUT);
           localSignOutOnly = false;
@@ -109,7 +110,7 @@ export function createBrowserLogoutQueue(send: (baseUrl: string) => Promise<unkn
           }
           throw error;
         }
-      }, exclusive));
+      }));
     },
   };
 }
