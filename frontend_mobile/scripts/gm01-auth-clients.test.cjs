@@ -144,45 +144,71 @@ test('parallel 401s across both browser transports announce expiry once and keep
   assert.equal(session.returnDestination(), null);
 });
 
-test('browser password and email-code sign-in wait for queued sign-out', async () => {
+test('browser password and code login proceed; email verification preserves pending sign-out', async () => {
   const env = browserEnvironment();
-  let offline = true;
   const sent = [];
   const browser = load(`${core}/domains/auth/browserOperations.ts`, {
     ...env,
     API_ENDPOINTS: { login: '/login/', verifyOtp: '/verify-otp/' },
+    SESSION_SECURITY_ROUTES: { completeTwoFactorLogin: '/login/2fa/' },
     createApiClient: () => ({
       get: async () => ({ csrfToken: 'csrf' }),
-      post: async path => { sent.push(path); return { access: 'new', user: { id: 9 } }; },
+      post: async (path, body) => { sent.push([path, body.replace_pending_browser_session]); return { access: 'new' }; },
     }),
-    logoutSession: async () => { sent.push('logout'); if (offline) throw new Error('offline'); },
-  }, ['browserLoginSession', 'browserVerifyEmailOtp', 'browserLogoutQueue']);
+    logoutSession: async () => { sent.push(['logout']); throw new Error('network unavailable for logout'); },
+  }, ['browserLoginSession', 'browserCompleteTwoFactorLogin', 'browserVerifyEmailOtp',
+    'browserLogoutQueue', 'startBrowserLogoutRetry']);
   const options = { baseUrl: '/api/v1' };
-  const login = () => browser.browserLoginSession(options, { email: 'a@example.test', password: 'password', remember_me: false });
-  const verify = () => browser.browserVerifyEmailOtp(options, 'a@example.test', '123456');
-  assert.equal(await browser.browserLogoutQueue.signOut('/api/v1'), false);
-  assert.equal(env.browserSessionIsSignedOut(), true);
-  offline = false;
-  await browser.browserLogoutQueue.retry();
-  assert.deepEqual(sent, ['logout', 'logout']);
-  assert.equal(env.browserSessionIsSignedOut(), true);
-
-  for (const [signIn, expectedPath] of [[login, '/login/'], [verify, '/verify-otp/']]) {
+  env.window.location.pathname = '/login';
+  const stop = browser.startBrowserLogoutRetry();
+  for (const [signIn, expectedPath] of [
+    [() => browser.browserLoginSession(options, { email: 'a@example.test', password: 'password' }), '/login/'],
+    [() => browser.browserCompleteTwoFactorLogin(options, { challenge_token: 'challenge', method: 'email', code: '123456' }), '/login/2fa/'],
+  ]) {
     sent.length = 0;
-    offline = true;
     assert.equal(await browser.browserLogoutQueue.signOut(options.baseUrl), false);
-    await assert.rejects(signIn(), error =>
-      error.status === 409 && error.payload.detail.includes('previous sign-out is still pending'));
     assert.equal(env.browserSessionIsSignedOut(), true);
-    assert.deepEqual(sent, ['logout', 'logout']);
-    assert.ok(env.localStorage.getItem('ct:pending-logout'));
-    offline = false;
+    env.window.dispatchEvent(new Event('online'));
     await Promise.all([signIn(), browser.browserLogoutQueue.retry()]);
     assert.equal(env.browserSessionIsSignedOut(), false);
-    await browser.browserLogoutQueue.retry();
-    assert.deepEqual(sent, ['logout', 'logout', 'logout', expectedPath]);
+    assert.deepEqual(sent, [['logout'], [expectedPath, true]]);
     assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
+    sent.length = 0;
+    await signIn();
+    assert.deepEqual(sent, [[expectedPath, undefined]]);
   }
+  sent.length = 0;
+  env.window.location.pathname = '/verify-otp';
+  await browser.browserLogoutQueue.signOut(options.baseUrl);
+  await browser.browserVerifyEmailOtp(options, 'a@example.test', '123456');
+  assert.deepEqual(sent, [['logout'], ['/verify-otp/', undefined]]);
+  assert.equal(env.browserSessionIsSignedOut(), true);
+  assert.ok(env.localStorage.getItem('ct:pending-logout'));
+  stop();
+});
+
+test('an already in-flight cookie write finishes before a new sign-in, without a second logout', async () => {
+  const env = browserEnvironment();
+  const sent = [];
+  let releaseLogout;
+  let logoutStarted;
+  const started = new Promise(resolve => { logoutStarted = resolve; });
+  const browser = env.createBrowserLogoutQueue(async () => {
+    sent.push('logout');
+    await new Promise(resolve => { releaseLogout = resolve; logoutStarted(); });
+    throw new Error('logout response failed');
+  });
+  const signOut = browser.signOut('/api/v1');
+  await started;
+  const signIn = browser.login(async () => 'csrf', async (_csrf, replace) => {
+    sent.push('login');
+    assert.equal(replace, true);
+  });
+  assert.deepEqual(sent, ['logout']);
+  releaseLogout();
+  await Promise.all([signOut, signIn]);
+  assert.deepEqual(sent, ['logout', 'login']);
+  assert.equal(env.browserSessionIsSignedOut(), false);
 });
 
 test('browser login without a lock clears queued sign-out after success', async () => {
@@ -196,16 +222,22 @@ test('browser login without a lock clears queued sign-out after success', async 
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
 });
 
-test('browser login revokes a queued cookie when a sign-in outcome is pending', async () => {
+test('queued sign-out cannot revoke the cookie after an unconfirmed sign-in', async () => {
   const env = browserEnvironment();
-  let offline = true;
   let sends = 0;
-  const browser = env.createBrowserLogoutQueue(async () => { sends++; if (offline) throw new Error('offline'); });
-  assert.equal(await browser.signOut('/api/v1'), false);
-  env.localStorage.setItem('ct:cookie-session-version', 'pending:unconfirmed');
-  offline = false;
-  await browser.login(async () => {}, async () => {});
-  assert.equal(sends, 2);
+  const browser = env.createBrowserLogoutQueue(async () => { sends++; throw new Error('offline'); });
+  await browser.signOut('/api/v1');
+  await assert.rejects(browser.login(async () => {}, async (_value, replace) => {
+    assert.equal(replace, true);
+    throw new Error('login connection lost');
+  }), /login connection lost/);
+  await browser.retry();
+  assert.equal(sends, 1);
+  assert.ok(env.localStorage.getItem('ct:pending-logout'));
+  assert.equal(env.browserSessionIsSignedOut(), true);
+  await browser.login(async () => {}, async (_value, replace) => assert.equal(replace, false));
+  await browser.retry();
+  assert.equal(sends, 1);
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
 });
 
@@ -220,27 +252,7 @@ test('browser login drops an expired queued sign-out without sending it', async 
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
 });
 
-test('a browser login waits for the old cookie to be revoked before sending a request with an unknown outcome', async () => {
-  const env = browserEnvironment();
-  let offline = true;
-  let sends = 0;
-  const browser = env.createBrowserLogoutQueue(async () => { sends++; if (offline) throw new Error('offline'); });
-  await browser.signOut('/api/v1');
-  await assert.rejects(browser.login(async () => assert.fail('login prepared too early'), async () => {}),
-    /previous sign-out is still pending/);
-  assert.equal(sends, 2);
-  assert.ok(env.localStorage.getItem('ct:pending-logout'));
-  offline = false;
-  await assert.rejects(browser.login(async () => {}, async () => { throw new Error('login connection lost'); }),
-    /login connection lost/);
-  await browser.retry();
-  assert.equal(sends, 3);
-  await browser.login(async () => {}, async () => ({ access: 'new' }));
-  assert.equal(sends, 3);
-  assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
-});
-
-test('sign-out after a login with an unknown outcome still revokes, but never a later login', async () => {
+test('explicit sign-out after an unconfirmed login targets that generation, not a later login', async () => {
   const env = browserEnvironment();
   let offline = false;
   let sends = 0;
@@ -252,16 +264,14 @@ test('sign-out after a login with an unknown outcome still revokes, but never a 
   await assert.rejects(browser.login(async () => {}, async () => { throw new Error('login connection lost'); }));
   offline = true;
   assert.equal(await browser.signOut('/api/v1'), false);
-  await assert.rejects(browser.login(async () => {}, async () => assert.fail('login sent while revocation is pending')),
-    /previous sign-out is still pending/);
+  await browser.login(async () => {}, async (_value, replace) => assert.equal(replace, true));
   offline = false;
-  await browser.login(async () => {}, async () => ({ access: 'new' }));
   await browser.retry();
-  assert.equal(sends, 4);
+  assert.equal(sends, 2);
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
 });
 
-test('a rejected browser login leaves the browser signed out after revocation', async () => {
+test('a rejected browser login preserves the queued sign-out', async () => {
   const env = browserEnvironment();
   let offline = true;
   let sends = 0;
@@ -276,7 +286,7 @@ test('a rejected browser login leaves the browser signed out after revocation', 
   assert.equal(env.localStorage.getItem('ct:pending-logout'), null);
 });
 
-test('failed login preparation after revocation leaves the browser signed out', async () => {
+test('failed login preparation preserves the queued sign-out', async () => {
   const env = browserEnvironment();
   let offline = true;
   let sends = 0;

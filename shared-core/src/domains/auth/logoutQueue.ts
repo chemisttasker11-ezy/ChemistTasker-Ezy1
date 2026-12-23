@@ -51,19 +51,13 @@ export function createLogoutQueue<Entry>(
       retrying ??= serialize(async () => { await flush(await read()); }).finally(() => { retrying = undefined; });
       return retrying;
     },
-    beforeBrowserLogin: <T>(login: () => Promise<T>, attempt = true) => serialize(async () => {
+    beforeBrowserLogin: <T>(login: (queued: readonly Entry[]) => Promise<T>) => serialize(async () => {
       const queued = await read();
-      if (!attempt) {
-        const result = await login();
-        if (queued.length) await write([]);
-        return result;
-      }
-      const remaining = queued.length ? await flush(queued) : queued;
-      if (remaining.length) {
-        const detail = 'Your previous sign-out is still pending. Reconnect and try again.';
-        throw Object.assign(new Error(detail), { status: 409, payload: { detail } });
-      }
-      return login();
+      // Cookie-only revocation must not run against a replacement session.
+      // The sign-in endpoint can retire the incoming cookie after successful authentication.
+      const result = await login(queued);
+      if (queued.length) await write([]);
+      return result;
     }),
   };
 }

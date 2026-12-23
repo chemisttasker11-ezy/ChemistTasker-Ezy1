@@ -310,6 +310,64 @@ class SessionSecurityTests(TestCase):
             self.enable_email(access)
         self.challenge(client=web)
 
+    def test_replacement_browser_login_retires_only_the_incoming_cookie(self):
+        web = APIClient(HTTP_X_CLIENT_PLATFORM="web")
+        old = self.login(client=web).data["access"]
+        other_device = self.login().data["access"]
+        replacement_user = self.make_user("replacement", "OWNER")
+
+        failed = self.login(replacement_user, client=web, password="incorrect",
+                            replace_pending_browser_session=True)
+        self.assertEqual(failed.status_code, 401, failed.data)
+        self.assertEqual(self.get("me/", old).status_code, 200)
+
+        fresh = self.login(replacement_user, client=web, replace_pending_browser_session=True)
+        self.assertEqual(fresh.status_code, 200, fresh.data)
+        self.assertNotIn("refresh", fresh.data)
+        self.assertEqual(self.get("me/", old).status_code, 401)
+        self.assertEqual(self.get("me/", other_device).status_code, 200)
+        self.assertEqual(self.get("me/", fresh.data["access"]).data["id"], replacement_user.pk)
+        self.assertEqual(self.post("token/refresh/", client=web).status_code, 200)
+
+    def test_pending_browser_sign_out_waits_for_successful_second_factor(self):
+        access = self.login().data["access"]
+        self.enable_email(access)
+        web = APIClient(HTTP_X_CLIENT_PLATFORM="web")
+        old = self.login(self.make_user("prior", "OWNER"), client=web).data["access"]
+        challenge = self.challenge(client=web, replace_pending_browser_session=True)
+        self.assertEqual(self.get("me/", old).status_code, 200)
+        code = self.email_challenge_code(challenge, client=web)
+        result = self.post("login/2fa/", {
+            "challenge_token": challenge, "method": "email", "code": code,
+            "replace_pending_browser_session": True,
+        }, client=web)
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(self.get("me/", old).status_code, 401)
+        self.assertEqual(self.get("me/", result.data["access"]).status_code, 200)
+
+    def test_pending_browser_sign_out_does_not_block_registration_otp_with_stale_access(self):
+        from users.otp import hash_otp
+
+        web = APIClient(HTTP_X_CLIENT_PLATFORM="web")
+        old = self.login(client=web).data["access"]
+        web.cookies[settings.JWT_AUTH_COOKIE] = "expired-or-invalid"
+        registrant = self.make_user("new-email", "OWNER")
+        registrant.is_otp_verified = False
+        registrant.otp_created_at = timezone.now()
+        registrant.otp_code = hash_otp("123456")
+        registrant.save(update_fields=["is_otp_verified", "otp_created_at", "otp_code"])
+        with patch("users.api_otp.deliver_email_best_effort"):
+            result = self.post("verify-otp/", {
+                "email": registrant.email, "otp": "123456",
+            }, client=web)
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data, {"detail": "Email verified successfully."})
+        self.assertEqual(self.get("me/", old).status_code, 200)
+        fresh = self.login(registrant, client=web, replace_pending_browser_session=True)
+        self.assertEqual(fresh.status_code, 200, fresh.data)
+        self.assertEqual(self.get("me/", old).status_code, 401)
+        self.assertEqual(self.get("me/", fresh.data["access"]).data["id"], registrant.pk)
+
     def test_list_refresh_and_revoke_one_own_device(self):
         first = self.login(device_name="  " + "X" * 70 + "  ").data
         web = APIClient(HTTP_X_CLIENT_PLATFORM="web", HTTP_USER_AGENT="Windows Chrome/1")

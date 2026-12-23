@@ -1,7 +1,9 @@
 """Device session inventory and immediate JWT revocation."""
+import logging
 from datetime import timedelta
 
-from django.db import transaction
+from django.conf import settings
+from django.db import DatabaseError, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, ValidationError
@@ -176,6 +178,21 @@ def revoke_device_session(user, sid):
     if not UserSession.objects.filter(user=user, sid=sid).exists():
         raise NotFound()
     _revoke_tokens(user.pk, sid=sid)
+
+
+def retire_pending_browser_session(request):
+    """Called only after successful browser authentication, before setting replacement cookies."""
+    if request.data.get("replace_pending_browser_session") is not True:
+        return
+    incoming_cookie = request.COOKIES.get(settings.JWT_REFRESH_COOKIE)
+    if not incoming_cookie:
+        return
+    try:
+        # Use only the incoming HttpOnly cookie; never a body token, user ID or the new session.
+        logout_device_session(incoming_cookie, None)
+    except DatabaseError:
+        # The revocation transaction rolls back independently of the successful sign-in.
+        logging.getLogger("users.views").warning("Could not retire previous browser session")
 
 
 @transaction.atomic

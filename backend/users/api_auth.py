@@ -22,7 +22,7 @@ from users.serializers import (
 from users.models import WebSocketTicket
 from users.recaptcha import verify_recaptcha
 from users.authentication import enforce_browser_csrf
-from users.device_sessions import logout_device_session, refresh_device_session
+from users.device_sessions import logout_device_session, refresh_device_session, retire_pending_browser_session
 from users.sessions import (
     build_authenticated_user_payload, clear_auth_cookies, get_trusted_device_cookie, is_web_client,
     set_auth_cookies, set_trusted_device_cookie,
@@ -78,8 +78,10 @@ class RegisterView(generics.CreateAPIView):
         )
 
 
-def _login_response(response, web):
+def _login_response(request, response, web):
     if response.status_code < 400:
+        if web:
+            retire_pending_browser_session(request)
         set_auth_cookies(response, access_token=response.data["access"], refresh_token=response.data["refresh"])
         if web:
             response.data.pop("refresh")
@@ -104,7 +106,7 @@ class CustomLoginView(TokenViewBase):
             captcha_token=request.data.get("captcha_token"), recovery_code=request.data.get("recovery_code"),
             verify_captcha=verify_recaptcha, **fields,
         )
-        return _login_response(response, web)
+        return _login_response(request, response, web)
 
 
 class LoginChallengeSerializer(serializers.Serializer):
@@ -128,7 +130,7 @@ class CompleteTwoFactorLoginView(TokenViewBase):
         response = complete_two_factor_login(
             request, client_kind="web" if web else "native", **serializer.validated_data,
         )
-        return _login_response(response, web)
+        return _login_response(request, response, web)
 
 
 class SendTwoFactorLoginCodeView(TokenViewBase):

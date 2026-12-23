@@ -107,6 +107,8 @@ def _mobile_otp_delivery_failure_response():
 
 
 class VerifyOTPView(APIView):
+    # Public OTP proof and explicit CSRF below; an expired incoming cookie is not identity.
+    authentication_classes = []
     OTP_EXPIRY_MINUTES = 10
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
