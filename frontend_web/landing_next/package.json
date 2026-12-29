@@ -21,7 +21,7 @@
     "@fontsource/outfit": "^5.3.1",
     "@mui/icons-material": "7.3.11",
     "@mui/material": "7.3.11",
-    "@mui/x-date-pickers": "8.29.0",
+    "@mui/x-date-pickers": "9.20.0",
     "@react-google-maps/api": "2.20.8",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/react": "^3.35.3",
